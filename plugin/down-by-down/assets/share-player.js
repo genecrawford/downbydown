@@ -13,12 +13,14 @@
   function say(s) { msg.textContent = s; clearTimeout(say.t); say.t = setTimeout(function () { msg.textContent = ''; }, 5000); }
   function cur() { return I[S]; }
   /* each network's box: ticked when connected and this graphic hasn't gone there this week */
-  function nets() {
+  /* only: one network that just posted; the other boxes keep whatever the admin ticked (Greptile, PR #181) */
+  function nets(only) {
     var s = cur(), done = s.posted || {};
     D.nets.forEach(function (n) {
+      if (only && n.n !== only) return;
       var lab = dlg.querySelector('.dbs-net[data-net="' + n.n + '"]'); if (!lab) return;
       var box = lab.querySelector('input'), was = lab.querySelector('.dbs-done, .dbs-off'); if (was) was.remove();
-      var l = done[n.n] || ''; box.checked = n.on && !l; box.disabled = !n.on || !!l;
+      var l = done[n.n] || ''; if (!only || l) { box.checked = n.on && !l; } box.disabled = !n.on || !!l;
       if (l) lab.insertAdjacentHTML('beforeend', ' <span class="dbs-done">posted' + (l !== '#' ? ' · <a href="' + esc(l) + '" target="_blank" rel="noopener">View</a>' : '') + '</span>');
       else if (!n.on) lab.insertAdjacentHTML('beforeend', ' <span class="dbs-off">not connected</span>');
     });
@@ -74,7 +76,7 @@
         if (j && j.success) {
           var l = j.data && j.data.link; li.innerHTML = esc(name) + ': <b>posted</b>' + (l ? ' · <a href="' + esc(l) + '" target="_blank" rel="noopener">View post</a>' : '');
           (D.kind === 'po' ? [s] : I).forEach(function (x) { if (!x.posted || Array.isArray(x.posted)) x.posted = {}; x.posted[n] = l || '#'; });  /* a player's or team's week is one post per network, whichever stat (Greptile, PR #181) */
-          nets();
+          if (D.kind !== 'po' || cur() === s) nets(n);
         } else { li.innerHTML = esc(name) + ': <span class="dbs-fail">failed</span>, ' + esc((j && j.data && j.data.err) || 'no answer') + '. Tick it and press Post now to try again.'; }
       }).catch(function () { li.innerHTML = esc(name) + ': <span class="dbs-fail">no answer</span>. It may still have posted: reload before trying again.'; })
         .then(function () { if (--left === 0) now.disabled = false; });
