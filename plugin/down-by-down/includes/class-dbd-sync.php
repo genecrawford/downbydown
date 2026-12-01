@@ -14,6 +14,7 @@ class DBD_Sync {
 	const OPT_LOG    = 'dbd_sync_log';
 	const HOOK       = 'dbd_sync_event';
 	const HOOK_UPDATE = 'dbd_sync_after_update';
+	const HOOK_RETRY  = 'dbd_sync_retry';    /* a build's call that came before GitHub served its files tries again (SCOPE §104) */
 	const HOOK_ARCH   = 'dbd_sync_archive';  /* an archived season's pull that ran out of time continues here (SCOPE §44) */
 	const OPT_VER    = 'dbd_synced_version';  /* the plugin version that last ran a successful sync */
 	const AFTER      = 120;
@@ -26,6 +27,7 @@ class DBD_Sync {
 		add_action( 'rest_api_init', array( __CLASS__, 'rest' ) );
 		add_action( self::HOOK_UPDATE, array( __CLASS__, 'after_update' ) );
 		add_action( self::HOOK_ARCH, function () { self::sync( 'archive' ); } );
+		add_action( self::HOOK_RETRY, array( __CLASS__, 'retry' ), 10, 2 );
 		if ( ! wp_next_scheduled( self::HOOK ) ) { self::schedule(); }
 		/* a new version that has not synced yet (an upload, an update) pulls the data on its own a couple of minutes later, so files
 		   it newly knows about arrive without pressing Sync now; the sync the data build triggers may have run on the old version */
@@ -72,8 +74,9 @@ class DBD_Sync {
 				$token = (string) get_option( self::OPT_TOKEN );
 				return $token !== '' && hash_equals( $token, $given );
 			},
-			'callback'            => function () {
+			'callback'            => function ( $req ) {
 				$r = self::sync( 'webhook' );
+				self::after_webhook( (string) $req->get_param( 'built_at' ), $r, 1 );  /* the build says what it just built (SCOPE §104) */
 				return rest_ensure_response( $r );
 			},
 		) );
@@ -86,6 +89,24 @@ class DBD_Sync {
 			},
 		) );
 	}
+
+	/**
+	 * A build's call to the site can come before GitHub serves the files it just committed (raw files are cached for a few minutes), so
+	 * the sync sees the old manifest and changes nothing (Dec 1, 2026). The build sends the built_at it made: while the manifest the site
+	 * fetched is older, or the fetch failed, it tries again in 2 minutes, up to 5 times. Each try is its own row in the log.
+	 */
+	public static function after_webhook( $want, $r, $n ) {
+		if ( ! preg_match( '/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/', (string) $want ) ) { return false; }
+		$have = (string) ( $r['built_at'] ?? '' );
+		if ( ! empty( $r['ok'] ) && strcmp( $have, $want ) >= 0 ) { return false; }
+		if ( $n > 5 ) { self::note( 'GitHub still had the old files after 5 tries; the next sync will pick them up' ); return false; }
+		wp_schedule_single_event( time() + 120, self::HOOK_RETRY, array( $want, $n ) );
+		self::note( 'GitHub still had the old files; trying again in 2 minutes' );
+		return true;
+	}
+	public static function retry( $want, $n ) { $r = self::sync( 'webhook, retry ' . (int) $n ); self::after_webhook( (string) $want, $r, (int) $n + 1 ); }
+	/** A note on the log's newest row. */
+	private static function note( $s ) { $log = get_option( self::OPT_LOG, array() ); if ( isset( $log[0] ) ) { $log[0]['note'] = (string) $s; update_option( self::OPT_LOG, $log, false ); } }
 
 	/** Run a sync. Returns a summary array and appends it to the log. */
 	public static function sync( $trigger = 'cron' ) {
@@ -104,6 +125,7 @@ class DBD_Sync {
 			$out['error'] = 'Manifest had no file list.';
 			return self::finish( $out, $start );
 		}
+		$out['built_at'] = (string) ( $remote['built_at'] ?? '' );
 		$local = DBD_Data::manifest();
 		$have  = $local['files'] ?? array();
 

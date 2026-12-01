@@ -191,6 +191,7 @@ function dbd_admin_attention() {
 	$s = dbd_admin_state(); $a = array();
 	$last = $s['log'][0] ?? null;
 	if ( $last && empty( $last['ok'] ) ) { $a[] = array( 'bad', 'The last data sync failed: ' . ( $last['error'] ?: 'no reason given' ) . '.', 'dt' ); }
+	foreach ( DBD_Build::warnings() as $bw ) { $a[] = array( $bw[0], $bw[1], 'dt' ); }  /* the data build's key (SCOPE §104) */
 	if ( defined( 'DISABLE_WP_CRON' ) && DISABLE_WP_CRON ) { $a[] = array( 'warn', 'WP-Cron is switched off on this site, so the scheduled pull, the news fetch and the email only run if a real cron calls wp-cron.php.', 'dt' ); }
 	$elast = $s['elog'][0] ?? null;
 	if ( $elast && strpos( (string) $elast['result'], 'failed' ) === 0 ) { $a[] = array( 'bad', 'The email for "' . $elast['title'] . '" didn’t send: ' . substr( (string) $elast['result'], 8 ) . ( DBD_Email::failed( $elast['post'] ) ? '. Its send log row has Try again.' : '' ), 'wk' ); }
@@ -330,6 +331,8 @@ function dbd_admin_notices() {
 	if ( isset( $_GET['news'] ) ) { $ns = get_option( DBD_News::OPT_STATUS ); $n[] = array( 'success', is_array( $ns ) ? 'News fetched in ' . $ns['secs'] . ' seconds.' : 'News fetched.' ); }
 	if ( isset( $_GET['board'] ) ) { $bw = (string) $_GET['board']; $n[] = $bw === 'tested' ? array( 'success', 'Board email test sent to ' . DBD_Email::test_to() . '.' ) : ( $bw === 'again' ? array( 'success', 'The board email is going again.' ) : array( 'error', 'The board email test didn’t send: ' . sanitize_text_field( rawurldecode( (string) ( $_GET['board_err'] ?? '' ) ) ) ) ); }
 	/* the Share pack's own notices show inside its settings box (SCOPE §74): dbd_pack_notices() */
+	if ( isset( $_GET['build'] ) ) { $st = DBD_Build::state(); $ok = in_array( (string) $_GET['build'], array( 'started', 'left' ), true ); $n[] = array( $ok ? 'success' : 'error', $ok ? 'Started a full build. It takes about 3 minutes, then the site syncs.' : (string) ( $st['msg'] ?? 'The build didn’t start.' ) ); }  /* SCOPE §104 */
+	if ( isset( $_GET['ghkey'] ) ) { $gk = (string) $_GET['ghkey']; $ge = (string) get_transient( 'dbd_gh_key_err' ); $n[] = $gk === 'saved' ? array( 'success', 'GitHub key saved. The site starts the data build every hour at :07.' ) : ( $gk === 'removed' ? array( 'success', 'GitHub key removed. The site no longer starts the data build.' ) : array( 'error', 'The key wasn’t saved: ' . ( $ge !== '' ? $ge : 'GitHub didn’t accept it.' ) ) ); }
 	if ( isset( $_GET['token'] ) ) { $n[] = array( 'warning', 'New token made. Update the DBD_SYNC_TOKEN secret in the GitHub repo or the nightly push will stop working.' ); }
 	foreach ( $n as $x ) { echo '<div class="notice notice-' . esc_attr( $x[0] ) . ' is-dismissible"><p>' . esc_html( $x[1] ) . '</p></div>'; }
 }
@@ -739,8 +742,19 @@ function dbd_tab_data() {
 		<div class="dbd-foot"><?php echo dbd_admin_button( 'dbd_sync_now', 'Sync now', true ); ?></div>
 	</div>
 
+	<?php /* SCOPE §104: the site starts the data build */ $bk = DBD_Build::key(); $bs = DBD_Build::state(); list( $lrt, $lru ) = DBD_Build::last_run_text(); $bdot = array( 'started' => 'ok', 'left' => 'ok', 'nokey' => 'warn', 'refused' => 'bad', 'failed' => 'warn' ); ?>
+	<div class="dbd-box" id="dbd-build"><h2>Data build <small>the GitHub Action that turns nflverse's files into the site's data</small></h2>
+		<table class="dbd-rows"><tbody>
+			<tr><td>Started by</td><td><?php echo $bk ? 'This site every hour at :07, September through February, and GitHub’s own schedule at :37.' : 'GitHub’s own schedule only (at :37), which skips most of its hourly runs. Add a GitHub key under Advanced and the site starts it every hour.'; ?></td></tr>
+			<tr><td>Last check</td><td><?php echo ! empty( $bs['at'] ) ? '<span class="dbd-dot ' . esc_attr( $bdot[ $bs['did'] ?? '' ] ?? '' ) . '"></span>' . esc_html( ucfirst( DBD_Build::when( $bs['at'] ) ) . ': ' . ( $bs['msg'] ?? '' ) ) : ( $bk ? 'Not yet: the first check is at :07.' : '–' ); ?></td></tr>
+			<tr><td>GitHub’s last run</td><td><?php echo $lrt !== '' ? esc_html( $lrt ) . ( $lru !== '' ? ' <a href="' . esc_url( $lru ) . '" target="_blank" rel="noopener">View on GitHub</a>' : '' ) : '–'; ?></td></tr>
+			<tr><td>Key</td><td><?php if ( $bk ) { $be = (int) ( $bk['expires'] ?? 0 ); echo '<span class="dbd-dot ' . ( $be && $be < time() + 14 * DAY_IN_SECONDS ? 'warn' : 'ok' ) . '"></span>' . esc_html( 'Set, ending ····' . $bk['last4'] . '. ' . ( $be ? 'Expires ' . wp_date( 'M j, Y', $be ) . '.' : 'GitHub hasn’t said when it expires.' ) ); } else { echo '<span class="dbd-dot warn"></span>None.'; } ?></td></tr>
+		</tbody></table>
+		<div class="dbd-foot"><?php echo $bk ? dbd_admin_button( 'dbd_build_now', 'Start a build now' ) : ''; ?><span class="description"><?php echo $bk ? 'A full build, the same as Run workflow on GitHub. It takes about 3 minutes, then the site syncs.' : 'Add a GitHub key under Advanced to start builds from here.'; ?></span></div>
+	</div>
+
 	<div class="dbd-box"><h2>Sync log <small>times in UTC</small></h2>
-		<?php $row = function ( $r ) { return '<tr><td>' . esc_html( $r['time'] ) . '</td><td>' . esc_html( $r['trigger'] ) . '</td><td>' . ( $r['ok'] ? 'ok' : '<span class="dbd-red">' . esc_html( $r['error'] ?: 'failed' ) . '</span>' ) . '</td><td>' . esc_html( ( $r['changed'] ? count( $r['changed'] ) . ' files' : 'nothing' ) . ( ! empty( $r['archive'] ) ? ' · archive ' . $r['archive'] : '' ) ) . '</td><td>' . esc_html( $r['seconds'] ) . '</td></tr>'; }; ?>
+		<?php $row = function ( $r ) { return '<tr><td>' . esc_html( $r['time'] ) . '</td><td>' . esc_html( $r['trigger'] ) . '</td><td>' . ( $r['ok'] ? 'ok' : '<span class="dbd-red">' . esc_html( $r['error'] ?: 'failed' ) . '</span>' ) . '</td><td>' . esc_html( ( $r['changed'] ? count( $r['changed'] ) . ' files' : ( ! empty( $r['note'] ) ? 'nothing yet' : 'nothing' ) ) . ( ! empty( $r['archive'] ) ? ' · archive ' . $r['archive'] : '' ) . ( ! empty( $r['note'] ) ? ': ' . $r['note'] : '' ) ) . '</td><td>' . esc_html( $r['seconds'] ) . '</td></tr>'; }; ?>
 		<table class="widefat striped"><thead><tr><th>When</th><th>Trigger</th><th>Result</th><th>Changed</th><th>Seconds</th></tr></thead><tbody>
 			<?php foreach ( array_slice( $log, 0, 6 ) as $r ) { echo $row( $r ); } ?>
 			<?php if ( ! $log ) : ?><tr><td colspan="5">No syncs yet.</td></tr><?php endif; ?>
@@ -772,7 +786,7 @@ function dbd_tab_data() {
 		<div class="dbd-foot"><?php echo dbd_admin_button( 'dbd_clear_cards', 'Clear card cache', false, 'Clear every cached card? Each is drawn again the next time its page is shared.' ); ?></div>
 	</div>
 
-	<details class="dbd-box" id="dbd-advanced"<?php echo isset( $_GET['token'] ) ? ' open' : ''; ?>><summary>Advanced: the data source and the push from GitHub</summary>
+	<details class="dbd-box" id="dbd-advanced"<?php echo isset( $_GET['token'] ) || isset( $_GET['ghkey'] ) ? ' open' : ''; ?>><summary>Advanced: the data source and the push from GitHub</summary>
 		<form method="post" action="options.php">
 			<?php settings_fields( 'dbd_data' ); ?>
 			<table class="form-table" role="presentation">
@@ -782,6 +796,18 @@ function dbd_tab_data() {
 			</table>
 			<div class="dbd-foot"><?php submit_button( 'Save', 'primary', 'submit', false ); ?></div>
 		</form>
+		<?php $bk = DBD_Build::key(); list( $brepo ) = DBD_Build::repo(); ?>
+		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="border-top:1px solid #c3c4c7">
+			<?php wp_nonce_field( 'dbd_gh_key' ); ?><input type="hidden" name="action" value="dbd_gh_key">
+			<table class="form-table" role="presentation">
+				<tr><th scope="row"><label for="dbd_gh_key">GitHub key</label></th>
+					<td><input name="dbd_gh_key" id="dbd_gh_key" type="password" class="large-text code" autocomplete="off" spellcheck="false" placeholder="<?php echo esc_attr( $bk ? 'Paste a new key to replace the saved one' : 'Paste the key' ); ?>">
+					<p class="description"><?php echo $bk ? esc_html( 'Saved: ending ····' . $bk['last4'] . ( ! empty( $bk['expires'] ) ? ', expires ' . wp_date( 'M j, Y', (int) $bk['expires'] ) : '' ) . '.' ) : 'No key saved.'; ?></p>
+					<p class="description">A fine-grained personal access token for <b><?php echo esc_html( $brepo ); ?></b> only, with <b>Actions: Read and write</b>. The site uses it to start the hourly check (SCOPE §104).</p></td></tr>
+			</table>
+			<div class="dbd-foot"><button class="button button-primary">Save key</button></div>
+		</form>
+		<?php if ( $bk ) : ?><div class="dbd-foot" style="background:#fff"><?php echo dbd_admin_button( 'dbd_gh_key_remove', 'Remove the key', false, 'Remove the GitHub key? The site stops starting the data build; GitHub’s own schedule still runs.' ); ?></div><?php endif; ?>
 		<div class="dbd-in" style="border-top:1px solid #c3c4c7"><p>After each build the GitHub Action calls this site so new data lands within a minute. In the repo, set a variable <code>DBD_SITE_URL</code> and a secret <code>DBD_SYNC_TOKEN</code>:</p></div>
 		<table class="dbd-rows"><tbody>
 			<tr><td><code>DBD_SITE_URL</code> (variable)</td><td><code><?php echo esc_html( home_url( '/' ) ); ?></code></td></tr>

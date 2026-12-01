@@ -3998,3 +3998,62 @@ Size: M (one release).
 - Each network client gained `share()`, reusing its lock, record and lost-reply checks. X's follows the "Attach the graphic" switch. Each network keeps one post per player a week (`share-{season}-w{N}-{id}`): once posted, that box shows "posted · View" and can't post him again that week.
 - `assets/share-player.js` and `.css` load only for admins on a player's page.
 - CI: the harness `share` mode checks the rule's order and SKIP over every player, the text, the graphics in both looks, that bad keys don't draw, and visitor vs admin output. A kicker and a player with no ranks get nothing.
+
+## 104. The site starts the data build (scoped and mocked 2026-12-01, `mockup-v78/`)
+
+Gene: "It's 7:18am, last nights Panthers/Buccaneers game is over, why is that data not updated on the frontend of the site?", then "Yes, scope it".
+
+**What happened (Monday Nov 30 to Tuesday Dec 1):**
+- **GitHub skips most of the hourly build runs.** Over Nov 17–30 it started 39 of the 336 it was asked for, about three a day.
+- The last run that started was at 6:38 PM Eastern, before the 8:15 kickoff, and none started overnight. nflverse posted the game's play-by-play at 5:01 AM.
+- **The first hand-started run at 7:19 stopped.** GitHub's file server briefly answered HTTP 618 for one nflverse file, and the build stops rather than publish half the data.
+- **The second run at 7:20 built the game, but the site picked up nothing at first.** The build called the site a few seconds after committing, while GitHub was still serving the old files, so the site's sync found 0 changes. A sync by hand at 7:23 brought in 132 files.
+
+**What it does:**
+
+1. **The site starts the build.**
+   - Every hour at :07, September through February (the workflow's months), the site's WP-Cron asks GitHub when the last Build data run started.
+   - If one started in the last 45 minutes, by schedule or by hand, it leaves it alone. Otherwise it starts one with **force off**, so the workflow's own check still decides:
+     - nothing new from nflverse: it stops in seconds, with nothing committed and no ping;
+     - new files: it builds, commits and calls the site, as now.
+   - GitHub's own hourly schedule stays, as a second way in.
+   - A run that stops on a missing file is picked up the next hour, as before; now that hour actually comes.
+   - **Cost:** nothing. Actions minutes are free on a public repo, and a check with nothing new takes about 20 seconds, at most 24 a day.
+2. **The build's call waits for the new files.**
+   - The workflow sends the `built_at` it just built with its call to the site.
+   - If the manifest the site fetches is older, the site tries again in 2 minutes, up to 5 times. The sync log shows "webhook, retry 1" and so on.
+3. **A GitHub key, made once by Gene.**
+   - A fine-grained personal access token for the genecrawford/downbydown repository only, with **Actions: Read and write** and nothing else, expiring in a year.
+   - Pasted into **Data → Advanced → GitHub key**. It's kept out of the autoloaded options and never shown again, only its last four characters.
+   - Gene makes and pastes it; I don't handle it. The steps come one at a time when it's built.
+   - **Undo:** clear the field, and the site stops starting builds.
+4. **The Data tab shows it** (the mock): a new **Data build** box under Current data.
+   - **Started by:** this site at :07 and GitHub's schedule at :37.
+   - **Last check:** when, and what it did (started a run, left GitHub's run alone, or what went wrong).
+   - **GitHub's last run:** when, how it was started, and its result, linked.
+   - **Key:** set, ending ····, and when it expires.
+   - **Start a build now:** a full build, the same as Run workflow on GitHub.
+   - **Needs a look** on the Overview flags three things: no key; GitHub refusing it, or three failed starts in a row; and a key expiring within 14 days.
+
+**Left out:**
+- Builds during games (the data comes from nflverse, which posts after games).
+- Moving the build off GitHub.
+
+**Tests:** a harness mode with a stand-in GitHub API:
+- a run 20 minutes ago is left alone, and one 2 hours ago gets a start with force off;
+- a refused key (401) is recorded and flagged;
+- no key, or outside the season's months, does nothing;
+- a manifest older than the call's `built_at` books a retry, and an equal one doesn't;
+- the key never appears in the page.
+
+Size: S–M (one release, 2.62.0).
+
+**Built as 2.62.0** (Gene: "Build it"):
+- `DBD_Build` (`class-dbd-build.php`) does three things:
+  - the hourly WP-Cron check at :07 (`dbd_build_check`), September through February;
+  - the GitHub API calls: the latest run, then `workflow_dispatch` with force off, or on for Start a build now;
+  - the key, kept in the non-autoloaded `dbd_gh_key`. Its expiry comes from GitHub's `github-authentication-token-expiration` header.
+- The repository and branch are read from the data source address.
+- `DBD_Sync::after_webhook()`: the workflow now sends `{"built_at": …}`, and an older or failed fetch books `dbd_sync_retry` in 2 minutes, up to 5 times. The log row says "nothing yet: GitHub still had the old files; trying again in 2 minutes".
+- The Data tab gets the Data build box and a GitHub key form under Advanced (Save key, Remove the key). Needs a look shows `DBD_Build::warnings()`.
+- CI: the harness `build` mode, with a stand-in GitHub API, runs 24 checks. The admin mode checks the new box and that the key never prints.

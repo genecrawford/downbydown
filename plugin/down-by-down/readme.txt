@@ -4,7 +4,7 @@ Tags: nfl, football, analytics, play-by-play
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 8.0
-Stable tag: 2.61.0
+Stable tag: 2.62.0
 License: GPLv2 or later
 
 How every NFL offense actually plays, drawn on the field from public play-by-play data.
@@ -30,6 +30,11 @@ build calls `POST /wp-json/dbd/v1/sync` with the token shown on Settings > Down 
 Not affiliated with the NFL or any team. No team logos are used; team marks are generated from team colors.
 
 == Changelog ==
+
+= 2.62.0 =
+* The site starts the data build (SCOPE §104). GitHub starts the hourly Build data run only now and then, so with a GitHub key saved on the Data tab the site asks every hour at :07 (September through February) and starts a run unless one began in the last 45 minutes. The workflow's own check still decides whether anything is new.
+* The Data tab has a Data build box (the last check, GitHub's last run, the key, Start a build now) and a GitHub key field under Advanced. Needs a look flags a missing, refused or expiring key.
+* A build's call to the site that comes before GitHub serves the new files tries again every 2 minutes, up to 5 times, instead of syncing nothing.
 
 = 2.61.0 =
 * Share player (SCOPE §103): on a player's page, site admins get a Share player item in the WordPress toolbar. It opens a panel with a 1080 × 1350 graphic of his best-ranked stat (in the week's Share pack look), buttons for his best three, the post's text, Share…, Download graphic and Copy text.

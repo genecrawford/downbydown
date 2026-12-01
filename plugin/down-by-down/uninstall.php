@@ -24,6 +24,10 @@ global $wpdb; $wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE
 foreach ( array( 'dbd_ap_set', 'dbd_bsky_conn', 'dbd_pack_look' ) as $o ) { delete_option( $o ); } delete_transient( 'dbd_bsky_session' );
 $wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE 'dbd\\_bsky\\_job\\_%' OR option_name LIKE 'dbd\\_bsky\\_lock\\_%' OR option_name LIKE 'dbd\\_x\\_job\\_%' OR option_name LIKE 'dbd\\_x\\_lock\\_%' OR option_name LIKE 'dbd\\_x\\_count\\_%' OR option_name LIKE 'dbd\\_th\\_job\\_%' OR option_name LIKE 'dbd\\_th\\_lock\\_%'" );
 
+/* the data build (SCOPE §104): the GitHub key, the last check, the hourly event and any booked sync retries */
+foreach ( array( 'dbd_gh_key', 'dbd_build_state' ) as $o ) { delete_option( $o ); } delete_transient( 'dbd_build_last' ); delete_transient( 'dbd_gh_key_err' );
+wp_clear_scheduled_hook( 'dbd_build_check' ); wp_unschedule_hook( 'dbd_sync_retry' );
+
 $u   = wp_upload_dir();
 $dir = trailingslashit( $u['basedir'] ) . 'down-by-down';
 if ( is_dir( $dir ) ) {
