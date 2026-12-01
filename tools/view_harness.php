@@ -1051,13 +1051,65 @@ if ( $view === 'share' ) {
 		DBD_Share::$admin = true; DBD_Share::bar( $bar ); $adm = DBD_Share::panel();
 		if ( count( $bar->n ) !== 1 || ( $bar->n[0]['id'] ?? '' ) !== 'dbd-share' ) { $fail( "$id: an admin got no toolbar item" ); } $bar->n = array();
 		if ( strpos( $adm, 'id="dbd-share"' ) === false || ! preg_match( '#<script type="application/json" id="dbs-data">(.*?)</script>#s', $adm, $m ) ) { $fail( "$id: an admin got no panel" ); continue; }
-		$dj = json_decode( $m[1], true ); if ( ! $dj || count( $dj['stats'] ) < 1 || count( $dj['stats'] ) > 3 || count( $dj['nets'] ) !== 4 || strpos( $dj['stats'][0]['img'], 'card=share-' . $id . '-' ) === false || ! preg_match( '/[?&]v=[0-9a-f]{8}$/', $dj['stats'][0]['img'] ) ) { $fail( "$id: the panel's data " . substr( $m[1], 0, 200 ) ); }
+		$dj = json_decode( $m[1], true ); $dr0 = $dj['rows'][0] ?? array(); if ( ! $dj || count( $dj['rows'] ) !== 1 || count( $dr0 ) < 1 || count( $dr0 ) > 3 || count( $dj['nets'] ) !== 4 || $dj['lab'] !== 'Stat' || strpos( $dr0[0]['img'], 'card=share-' . $id . '-' ) === false || ! preg_match( '/[?&]v=[0-9a-f]{8}$/', $dr0[0]['img'] ) ) { $fail( "$id: the panel's data " . substr( $m[1], 0, 200 ) ); }
 		foreach ( array( 'Post now', 'Post on X', 'Post on Bluesky', 'Post on Threads', 'Share on Facebook', 'Download graphic', 'Copy text' ) as $w ) { if ( strpos( $adm, $w ) === false ) { $fail( "$id: the panel has no $w" ); } }
 		if ( $dir !== '' ) { file_put_contents( "$dir/panel-$id.html", $adm ); }
 	}
 	if ( $none ) { $at( $none ); DBD_Share::$admin = true; DBD_Share::bar( $bar ); if ( $bar->n || DBD_Share::panel() !== '' ) { $fail( "$none has no ranked stats but got the item" ); } $bar->n = array(); }
 	$kick = null; foreach ( DBD_Data::player_index() as $r0 ) { if ( DBD_Kicker::is( $r0 ) ) { $kick = $r0['id']; break; } }
 	if ( $kick && DBD_Share::subject( $kick ) ) { $fail( 'a kicker should have no share' ); }
+	/* SCOPE §105: teams. The rule over all 32: the best rank first, a tie by the measures' order then offense; every graphic drawn */
+	$mk = array_keys( DBD_Share::MEASURES ); $tdrawn = 0;
+	foreach ( array_keys( DBD_Data::teams() ) as $tm ) {
+		$ts = DBD_Share::team_stats( $tm ); if ( ! $ts ) { $fail( "$tm has no ranked measures" ); continue; }
+		foreach ( $ts as $i => $x ) { if ( $i && array( $ts[ $i - 1 ]['r'], array_search( $ts[ $i - 1 ]['m'], $mk, true ), $ts[ $i - 1 ]['side'] === 'off' ? 0 : 1 ) > array( $x['r'], array_search( $x['m'], $mk, true ), $x['side'] === 'off' ? 0 : 1 ) ) { $fail( "$tm: {$ts[ $i - 1 ]['k']} before {$x['k']}" ); } }
+		if ( count( $ts ) !== 20 ) { $fail( "$tm: " . count( $ts ) . ' ranked measures, not 20' ); }
+		$ss = DBD_Share::team_subject( $tm ); $it = DBD_Share::items( $ss );
+		if ( ! preg_match( '/^The [A-Z0-9][\w ]+ (offense|defense): \S+ [a-zA-Z -]+, \d+(st|nd|rd|th) of 32 (offenses|defenses), through Week \d+\.$/', $it[0]['text'] ) ) { $fail( "$tm text: " . $it[0]['text'] ); }
+		if ( ! DBD_Card::valid( DBD_Share::key( 'team-' . $tm, $it[0]['k'], 'paper' ) ) ) { $fail( "$tm: the key " . DBD_Share::key( 'team-' . $tm, $it[0]['k'], 'paper' ) . ' isn’t valid' ); }
+		if ( in_array( $tm, array( 'MIN', 'DET', 'BUF', 'SF' ), true ) ) {
+			echo '  ' . $it[0]['text'] . ' (then ' . $it[1]['lab'] . ', ' . $it[2]['lab'] . ")\n";
+			foreach ( array_slice( $it, 0, 3 ) as $j => $x ) { foreach ( array( 'black', 'paper' ) as $look ) { if ( $j && $look === 'paper' ) { continue; }
+				$key = DBD_Share::key( 'team-' . $tm, $x['k'], $look ); $im = DBD_Card::render( $key, $noop );
+				if ( ! $im || imagesx( $im ) !== 1080 || imagesy( $im ) !== 1350 ) { $fail( "$key didn’t draw at 1080 × 1350" ); continue; }
+				if ( $dir !== '' ) { imagejpeg( $im, "$dir/$key.jpg", 86 ); } imagedestroy( $im ); $tdrawn++;
+			} }
+		}
+	}
+	foreach ( array( 'share-team-MIN-off-zzz-black', 'share-team-XYZ-off-epa-black', 'share-team-MIN-mid-epa-black', 'share-po-div-afc-central-black', 'share-po-bracket-black' ) as $k ) { if ( DBD_Card::valid( $k ) && DBD_Card::render( $k, $noop ) ) { $fail( "$k should not draw" ); } }
+	/* the standings: 11 graphics, each drawn; the conferences' and divisions' order is standings.json's; the texts */
+	$S = DBD_Data::standings(); $po = DBD_Share::po_subject(); $pi = DBD_Share::items( $po ); $pdrawn = 0;
+	if ( ! $S ) { $fail( 'no standings.json to test the standings graphics with' ); }
+	else {
+		$ks = array_column( $pi, 'k' ); $want = array( 'picture', 'afc', 'nfc', 'div-afc-east', 'div-afc-north', 'div-afc-south', 'div-afc-west', 'div-nfc-east', 'div-nfc-north', 'div-nfc-south', 'div-nfc-west' );
+		if ( $ks !== $want ) { $fail( 'the standings graphics: ' . implode( ',', $ks ) ); }
+		if ( array_column( $pi, 'row' ) !== array( 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1 ) ) { $fail( 'the picture and conferences sit in the first row, the divisions in the second' ); }
+		$nk = function ( $a ) { return DBD_Data::team( $a )['nick']; };
+		foreach ( array( 'AFC', 'NFC' ) as $cf ) {
+			$x = DBD_Share::item( $po, strtolower( $cf ) ); $l = $S['conf'][ $cf ];
+			if ( count( $l ) !== 16 || strpos( $x['text'], 'the ' . $nk( $l[0][0] ) . ' (' ) === false || strpos( $x['text'], 'the ' . $nk( $l[6][0] ) . ' (' . DBD_Data::record_text( $l[6][0] ) . ') are the last team in' ) === false ) { $fail( "$cf text: " . $x['text'] ); }
+		}
+		foreach ( DBD_Share::DIVS as $dv ) { $x = DBD_Share::item( $po, 'div-' . strtolower( str_replace( ' ', '-', $dv ) ) ); $want1 = $dv . ' through Week ' . (int) DBD_Data::through_week() . ': ' . implode( ', ', array_map( function ( $r ) use ( $nk ) { return $nk( $r[0] ) . ' ' . DBD_Data::record_text( $r[0] ); }, $S['div'][ $dv ] ) ) . '.'; if ( ! $x || $x['text'] !== $want1 ) { $fail( "$dv text: " . ( $x['text'] ?? 'none' ) ); } }
+		if ( strpos( $pi[0]['text'], 'Byes: the ' . $nk( $S['conf']['AFC'][0][0] ) . ' and the ' . $nk( $S['conf']['NFC'][0][0] ) . '.' ) === false ) { $fail( 'picture text: ' . $pi[0]['text'] ); }
+		foreach ( $pi as $x ) { foreach ( array( 'black', 'paper' ) as $look ) {
+			if ( $look === 'paper' && ! in_array( $x['k'], array( 'picture', 'afc', 'div-nfc-north' ), true ) ) { continue; }
+			$key = DBD_Share::key( 'po', $x['k'], $look ); if ( ! DBD_Card::valid( $key ) ) { $fail( "$key isn’t valid" ); continue; }
+			$im = DBD_Card::render( $key, $noop ); if ( ! $im || imagesx( $im ) !== 1080 || imagesy( $im ) !== 1350 ) { $fail( "$key didn’t draw at 1080 × 1350" ); continue; }
+			if ( $dir !== '' ) { imagejpeg( $im, "$dir/$key.jpg", 86 ); } imagedestroy( $im ); $pdrawn++;
+		} }
+		if ( DBD_Share::job_key( 'po', 'afc' ) === DBD_Share::job_key( 'po', 'nfc' ) || DBD_Share::job_key( 'team-MIN', 'off-epa' ) !== DBD_Share::job_key( 'team-MIN', 'def-sack' ) ) { $fail( 'each standings graphic posts once a week; a team posts once a week' ); }
+	}
+	/* the toolbar and panel on a team page and the playoffs page: nothing for a visitor; the right label and rows for an admin */
+	foreach ( array( array( array( 'view' => 'team', 'team' => 'MIN' ), 'Share team', 1, 'Stat' ), array( array( 'view' => 'playoffs' ), 'Share standings', 2, 'Graphic' ) ) as $case ) {
+		DBD_Router::$route = $case[0]; DBD_Share::$admin = false; $bar->n = array(); DBD_Share::bar( $bar );
+		if ( $bar->n || DBD_Share::panel() !== '' ) { $fail( $case[1] . ': a visitor got the item or the panel' ); }
+		DBD_Share::$admin = true; DBD_Share::bar( $bar ); $adm = DBD_Share::panel();
+		if ( count( $bar->n ) !== 1 || strpos( $bar->n[0]['title'], '>' . $case[1] . '<' ) === false ) { $fail( $case[1] . ': the toolbar item' ); } $bar->n = array();
+		if ( ! preg_match( '#id="dbs-data">(.*?)</script>#s', $adm, $m ) ) { $fail( $case[1] . ': no panel' ); continue; }
+		$dj = json_decode( $m[1], true ); if ( count( $dj['rows'] ) !== $case[2] || $dj['lab'] !== $case[3] || count( $dj['nets'] ) !== 4 ) { $fail( $case[1] . ': the panel’s rows ' . substr( $m[1], 0, 160 ) ); }
+		if ( $dir !== '' ) { file_put_contents( "$dir/panel-" . $case[0]['view'] . '.html', $adm ); }
+	}
+	echo "  teams and standings: $tdrawn team graphics, $pdrawn standings graphics drawn\n";
 	DBD_Share::$admin = null;
 	if ( $warnings ) { $fail( "$warnings warnings" ); }
 	echo "share: {$seen['o']} offense and {$seen['d']} defenders read, $ranked with ranked stats" . ( $none ? ", $none without" : '' ) . ", $drawn graphics drawn, " . ( $bad ? "$bad WRONG" : 'all pass' ) . "\n";

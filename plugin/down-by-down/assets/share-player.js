@@ -1,37 +1,45 @@
-/* Share player (SCOPE §103): the panel the toolbar's Share player item opens. Admins only; the page prints the panel and its data
-   (#dbs-data) only for them. The stat buttons swap the graphic and the text; Share… is the device's share sheet where there is one;
-   Post now posts to Down by Down's accounts one network a request (admin-ajax, dbd_share_post); the own-account buttons open each
-   site's new post in a new tab and copy the graphic (Facebook: the text) to paste in. */
+/* Share (SCOPE §103, §105): the panel the toolbar's Share player, Share team or Share standings item opens. Admins only; the page prints
+   the panel and its data (#dbs-data) only for them. The buttons (in one or two rows) swap the graphic and the text; Share… is the device's
+   share sheet where there is one; Post now posts to Down by Down's accounts one network a request (admin-ajax, dbd_share_post), and
+   each graphic shows which networks it has gone to this week; the own-account buttons open each site's new post in a new tab and copy
+   the graphic (Facebook: the text) to paste in. */
 (function () {
   'use strict';
   var dlg = document.getElementById('dbd-share'); if (!dlg || !dlg.showModal) return;
   var D; try { D = JSON.parse(document.getElementById('dbs-data').textContent); } catch (e) { return; }
-  if (!D.stats || !D.stats.length) return;
+  var I = [].concat.apply([], D.rows || []); if (!I.length) return;
   var img = dlg.querySelector('.dbs-fig img'), ta = dlg.querySelector('#dbs-t'), msg = dlg.querySelector('.dbs-msg'), dl = dlg.querySelector('.dbs-dl'), st = dlg.querySelector('.dbs-st'), S = 0;
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function say(s) { msg.textContent = s; clearTimeout(say.t); say.t = setTimeout(function () { msg.textContent = ''; }, 5000); }
-  function cur() { return D.stats[S]; }
+  function cur() { return I[S]; }
+  /* each network's box: ticked when connected and this graphic hasn't gone there this week */
+  function nets() {
+    var s = cur(), done = s.posted || {};
+    D.nets.forEach(function (n) {
+      var lab = dlg.querySelector('.dbs-net[data-net="' + n.n + '"]'); if (!lab) return;
+      var box = lab.querySelector('input'), was = lab.querySelector('.dbs-done, .dbs-off'); if (was) was.remove();
+      var l = done[n.n] || ''; box.checked = n.on && !l; box.disabled = !n.on || !!l;
+      if (l) lab.insertAdjacentHTML('beforeend', ' <span class="dbs-done">posted' + (l !== '#' ? ' · <a href="' + esc(l) + '" target="_blank" rel="noopener">View</a>' : '') + '</span>');
+      else if (!n.on) lab.insertAdjacentHTML('beforeend', ' <span class="dbs-off">not connected</span>');
+    });
+  }
   function paint() {
-    var s = cur();
-    img.src = s.img; img.alt = D.name + ': ' + s.lab + ', ' + s.v + ', ' + s.rank + ' of ' + s.n;
+    var s = cur(), i = 0;
+    img.src = s.img; img.alt = D.name + ': ' + s.lab + (s.rank ? ', ' + s.rank : '');
     ta.value = s.text + '\n' + D.url;
     dl.href = s.img; dl.setAttribute('download', s.file);
-    dlg.querySelector('.dbs-stats').innerHTML = D.stats.map(function (x, i) { return '<button type="button" data-i="' + i + '" aria-pressed="' + (i === S) + '">' + esc(x.lab) + '<small>' + esc(x.rank) + '</small></button>'; }).join('');
+    dlg.querySelector('.dbs-stats').innerHTML = D.rows.map(function (row) {
+      return '<div class="dbs-row">' + row.map(function (x) { var j = i++; return '<button type="button" data-i="' + j + '" aria-pressed="' + (j === S) + '">' + esc(x.lab) + (x.rank ? '<small>' + esc(x.rank) + '</small>' : '') + '</button>'; }).join('') + '</div>';
+    }).join('');
+    nets();
   }
-  dlg.querySelector('.dbs-stats').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) { S = +b.dataset.i; paint(); } });
+  dlg.querySelector('.dbs-stats').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) { S = +b.dataset.i; st.innerHTML = ''; paint(); } });
 
   /* open from the toolbar item; close with ×, Esc or a click outside */
   function open(e) { if (e) e.preventDefault(); paint(); if (!dlg.open) dlg.showModal(); }
   document.addEventListener('click', function (e) { var a = e.target.closest && e.target.closest('#wp-admin-bar-dbd-share a, a[href="#dbd-share"]'); if (a) open(e); });
   dlg.querySelector('.dbs-x').addEventListener('click', function () { dlg.close(); });
   dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });
-
-  /* the posted marks Down by Down's networks already have for him this week */
-  D.nets.forEach(function (n) {
-    var lab = dlg.querySelector('.dbs-net[data-net="' + n.n + '"]'); if (!lab) return;
-    if (n.posted) lab.insertAdjacentHTML('beforeend', ' <span class="dbs-done">posted' + (n.posted !== '#' ? ' · <a href="' + esc(n.posted) + '" target="_blank" rel="noopener">View</a>' : '') + '</span>');
-    else if (!n.on) lab.insertAdjacentHTML('beforeend', ' <span class="dbs-off">not connected</span>');
-  });
 
   function copyText() {
     if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(ta.value);
@@ -61,7 +69,7 @@
       fetch(D.ajax, { method: 'POST', body: f, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) {
         if (j && j.success) {
           var l = j.data && j.data.link; li.innerHTML = esc(name) + ': <b>posted</b>' + (l ? ' · <a href="' + esc(l) + '" target="_blank" rel="noopener">View post</a>' : '');
-          var box = dlg.querySelector('.dbs-net[data-net="' + n + '"] input'); if (box) { box.checked = false; box.disabled = true; }
+          if (!s.posted || Array.isArray(s.posted)) s.posted = {}; s.posted[n] = l || '#'; if (cur() === s) nets();
         } else { li.innerHTML = esc(name) + ': <span class="dbs-fail">failed</span>, ' + esc((j && j.data && j.data.err) || 'no answer') + '. Tick it and press Post now to try again.'; }
       }).catch(function () { li.innerHTML = esc(name) + ': <span class="dbs-fail">no answer</span>. It may still have posted: reload before trying again.'; })
         .then(function () { if (--left === 0) now.disabled = false; });
