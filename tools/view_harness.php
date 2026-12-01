@@ -72,7 +72,7 @@ function wp_remote_get() { return null; } function wp_remote_retrieve_response_c
 function shortcode_atts( $d, $a ) { return array_merge( $d, (array) $a ); }
 function wp_strip_all_tags( $s ) { return trim( strip_tags( (string) $s ) ); }
 function __( $s ) { return $s; } function _e( $s ) { echo $s; }
-function wp_schedule_single_event() {} function wp_next_scheduled() { return false; } function wp_schedule_event() {} function register_activation_hook() {} function register_deactivation_hook() {}
+function wp_schedule_single_event( ...$a ) { if ( isset( $GLOBALS['hsched'] ) ) { $GLOBALS['hsched'][] = $a; } return true; } function wp_next_scheduled() { return false; } function wp_schedule_event() {} function register_activation_hook() {} function register_deactivation_hook() {}
 
 /* ---- the plugin, minus the bootstrap and admin. The SEO class extends a WordPress sitemap base class; an empty stand-in lets it load. */
 if ( ! class_exists( 'WP_Sitemaps_Provider' ) ) { class WP_Sitemaps_Provider { public $name = ''; public $object_type = ''; } }
@@ -948,7 +948,7 @@ if ( $view === 'build' ) {
 		$calls[] = array( $m, $url, isset( $args['body'] ) ? json_decode( $args['body'], true ) : null, $args['headers']['Authorization'] ?? '' );
 		$hd = array( 'github-authentication-token-expiration' => '2027-12-01 12:00:00 UTC' );
 		if ( preg_match( '#/dispatches$#', $url ) ) { $c = $answer['dispatch'] ?? 204; return array( 'response' => array( 'code' => $c ), 'body' => $c === 204 ? '' : '{"message":"Bad credentials"}', 'headers' => $hd ); }
-		if ( preg_match( '#/runs\?per_page=1$#', $url ) ) { return array( 'response' => array( 'code' => 200 ), 'body' => json_encode( array( 'workflow_runs' => array( array( 'id' => 9, 'created_at' => gmdate( 'Y-m-d\TH:i:s\Z', $run_at ), 'event' => 'schedule', 'status' => 'completed', 'conclusion' => 'success', 'html_url' => 'https://github.com/x/runs/9' ) ) ) ), 'headers' => $hd ); }
+		if ( preg_match( '#/runs\?per_page=1(&branch=[^&]+)?$#', $url ) ) { return array( 'response' => array( 'code' => 200 ), 'body' => json_encode( array( 'workflow_runs' => array( array( 'id' => 9, 'created_at' => gmdate( 'Y-m-d\TH:i:s\Z', $run_at ), 'event' => 'schedule', 'status' => 'completed', 'conclusion' => 'success', 'html_url' => 'https://github.com/x/runs/9' ) ) ) ), 'headers' => $hd ); }
 		if ( preg_match( '#/workflows/build-data\.yml$#', $url ) ) { $c = $answer['read'] ?? 200; return array( 'response' => array( 'code' => $c ), 'body' => $c === 200 ? '{"name":"Build data"}' : '{"message":"Not Found"}', 'headers' => $hd ); }
 		return array( 'response' => array( 'code' => 404 ), 'body' => '{}', 'headers' => array() );
 	};
@@ -965,9 +965,12 @@ if ( $view === 'build' ) {
 	$answer['read'] = 200; $calls = array(); $e = DBD_Build::save_key( '  github_pat_11ABCDEFGHIJKLMNOPQRS_wxyz ' ); $k = DBD_Build::key();
 	$ck( $e === '' && $k && $k['last4'] === 'wxyz' && $k['expires'] === strtotime( '2027-12-01 12:00:00 UTC' ), 'a good key is kept with its last four and its expiry' );
 	$ck( ( $calls[0][3] ?? '' ) === 'Bearer github_pat_11ABCDEFGHIJKLMNOPQRS_wxyz', 'the key goes as a Bearer header' );
+	$GLOBALS['dbd_opt']['dbd_build_state'] = array( 'at' => $now, 'did' => 'refused', 'msg' => 'GitHub refused the key', 'fails' => 4 ); DBD_Build::save_key( 'github_pat_11ABCDEFGHIJKLMNOPQRS_wxyz' );
+	$ck( ! DBD_Build::warnings() && empty( DBD_Build::state()['did'] ), 'a new key clears the old key’s refusal' );
 	/* the hourly check */
 	$calls = array(); $run_at = $now - 20 * 60; list( $did, $msg ) = DBD_Build::check( false );
 	$ck( $did === 'left' && ! $posts() && strpos( $msg, '20 minutes' ) !== false, 'a run 20 minutes ago is left alone' );
+	$rq = array_values( array_filter( $calls, function ( $c ) { return strpos( $c[1], '/runs?' ) !== false; } ) ); $ck( $rq && strpos( $rq[0][1], '&branch=main' ) !== false, 'only runs on main count' );
 	$calls = array(); $run_at = $now - 2 * 3600; list( $did ) = DBD_Build::check( false ); $p = $posts();
 	$ck( $did === 'started' && count( $p ) === 1 && preg_match( '#repos/genecrawford/downbydown/actions/workflows/build-data\.yml/dispatches$#', $p[0][1] ) && $p[0][2] === array( 'ref' => 'main', 'inputs' => array( 'force' => 'false' ) ), 'a run 2 hours ago: the site starts one, force off, on main' );
 	$calls = array(); $run_at = $now - 5 * 60; list( $did ) = DBD_Build::check( true ); $p = $posts();
@@ -985,8 +988,13 @@ if ( $view === 'build' ) {
 	$w = array_values( array_filter( DBD_Build::warnings(), function ( $x ) { return strpos( $x[1], 'expires' ) !== false; } ) ); $ck( count( $w ) === 1 && $w[0][0] === 'warn', 'a key expiring in 10 days is flagged' );
 	DBD_Build::remove_key(); $ck( ! DBD_Build::key(), 'Remove the key clears it' );
 	/* the webhook's retry */
-	$want0 = '2026-12-01T12:22:40Z';
-	$ck( DBD_Sync::after_webhook( $want0, array( 'ok' => true, 'built_at' => '2026-11-30T23:40:27Z' ), 1 ) === true, 'an older manifest than the build sent: try again' );
+	$want0 = '2026-12-01T12:22:40Z'; $GLOBALS['hsched'] = array(); $old0 = array( 'ok' => true, 'built_at' => '2026-11-30T23:40:27Z' );
+	$t0 = time(); $ck( DBD_Sync::after_webhook( $want0, $old0, 1 ) === true, 'an older manifest than the build sent: try again' );
+	$ev = $GLOBALS['hsched'][0] ?? array();
+	$ck( count( $GLOBALS['hsched'] ) === 1 && ( $ev[1] ?? '' ) === 'dbd_sync_retry' && ( $ev[2] ?? null ) === array( $want0, 1 ) && abs( (int) ( $ev[0] ?? 0 ) - ( $t0 + 120 ) ) <= 2, 'the retry is booked: dbd_sync_retry in 2 minutes, with the built_at and try 1' );
+	$GLOBALS['hsched'] = array(); for ( $n = 2; $n <= 6; $n++ ) { DBD_Sync::after_webhook( $want0, $old0, $n ); }
+	$ck( array_map( function ( $e ) { return $e[2][1]; }, $GLOBALS['hsched'] ) === array( 2, 3, 4, 5 ), 'tries 2 to 5 are booked and a sixth isn’t' );
+	$GLOBALS['hsched'] = array(); DBD_Sync::after_webhook( $want0, array( 'ok' => true, 'built_at' => $want0 ), 1 ); $ck( ! $GLOBALS['hsched'], 'nothing is booked once the manifest is current' ); unset( $GLOBALS['hsched'] );
 	$ck( DBD_Sync::after_webhook( $want0, array( 'ok' => true, 'built_at' => $want0 ), 1 ) === false, 'the same manifest: done' );
 	$ck( DBD_Sync::after_webhook( $want0, array( 'ok' => false, 'built_at' => '' ), 2 ) === true, 'a failed fetch: try again' );
 	$ck( DBD_Sync::after_webhook( $want0, array( 'ok' => true, 'built_at' => '2026-11-30T23:40:27Z' ), 6 ) === false, 'after 5 tries it stops' );
@@ -1222,7 +1230,7 @@ if ( $view === 'pack' ) {
 		$ck( (float) $PN['pass'][3] === (float) $mx( 'passing_yards' ) && (float) $PN['rush'][3] === (float) $mx( 'rushing_yards' ) && (float) $PN['rec'][3] === (float) $mx( 'receiving_yards' ) && (float) $PN['td'][3] === (float) $mx( 'td' ), 'the leaders are the box score\'s tops (' . $PN['pass'][3] . ', ' . $PN['rush'][3] . ', ' . $PN['rec'][3] . ', ' . $PN['td'][3] . ')' );
 		$dmin = null; foreach ( (array) DBD_Week::file( $n )['teams'] as $x ) { if ( isset( $x['depa'] ) && ( $dmin === null || $x['depa'] < $dmin['depa'] ) ) { $dmin = $x; } }
 		$ck( $dmin && $PN['def'][1] === $dmin['t'], 'the defense is the team that allowed the fewest EPA a play (' . $PN['def'][1] . ')' );
-		foreach ( $PN as $pk => $pp ) { $ck( count( $pp[6] ) <= 2 && $pp[2] !== '' && strpos( $pp[2], '.' ) !== 1, $pk . ': a full name and at most two more (' . $pp[2] . ')' ); }
+		foreach ( $PN as $pk => $pp ) { $ck( count( $pp[6] ) <= 2 && $pp[2] !== '' && ! preg_match( '/^[A-Z]\.\S+$/', $pp[2] ), $pk . ': a full name (not a play-by-play short form like C.Stroud; C.J. Stroud is fine) and at most two more (' . $pp[2] . ')' ); }
 		$ck( DBD_Pack::spec_leaders( 99 ) === null, 'no leaders for a week that isn\'t there' );
 	}
 	$LI = null; foreach ( $items as $it0 ) { if ( $it0['k'] === 'leaders' ) { $LI = $it0; } } if ( $LI ) { $ck( strpos( $LI['title'], 'Week ' . $n . ' leaders: ' ) === 0 && mb_strlen( $LI['title'] ) <= 300 && strpos( $LI['title'], ' held the ' ) !== false && $LI['card'] === 'pack-week-' . $n . '-leaders' && $LI['sq'] === 'ig-week-' . $n . '-leaders', 'the leaders item (' . $LI['title'] . ')' );

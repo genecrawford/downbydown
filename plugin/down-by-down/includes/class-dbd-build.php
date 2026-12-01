@@ -82,7 +82,7 @@ class DBD_Build {
 		list( $code, , $h, $err ) = self::call( 'GET', 'repos/' . $repo . '/actions/workflows/' . self::WORKFLOW, null, $key );
 		if ( $err !== '' ) { return $code === 404 ? 'GitHub says this key can’t see ' . $repo . '. Make it for that repository.' : ( $code === 401 ? 'GitHub doesn’t accept this key.' : $err ); }
 		update_option( self::OPT_KEY, array( 'key' => $key, 'last4' => substr( $key, -4 ), 'expires' => self::expiry( $h ), 'set_at' => self::time() ), false );
-		self::set_state( array( 'fails' => 0 ) );
+		self::set_state( array( 'fails' => 0, 'at' => 0, 'did' => '', 'msg' => '' ) );  /* a new key starts clean: an old refusal isn't its (Greptile, PR #180) */
 		return '';
 	}
 	public static function remove_key() { delete_option( self::OPT_KEY ); }
@@ -91,8 +91,8 @@ class DBD_Build {
 
 	/** The workflow's latest run: array( id, created (timestamp), event, status, conclusion, url ), or null. */
 	public static function last_run() {
-		list( $repo ) = self::repo();
-		list( , $j, , $err ) = self::call( 'GET', 'repos/' . $repo . '/actions/workflows/' . self::WORKFLOW . '/runs?per_page=1' );
+		list( $repo, $branch ) = self::repo();  /* only runs on the data's branch publish data: a dry run on another branch is no reason to wait (Greptile, PR #180) */
+		list( , $j, , $err ) = self::call( 'GET', 'repos/' . $repo . '/actions/workflows/' . self::WORKFLOW . '/runs?per_page=1&branch=' . rawurlencode( $branch ) );
 		$r = $j['workflow_runs'][0] ?? null; if ( $err !== '' || ! $r ) { return null; }
 		return array( 'id' => (int) $r['id'], 'created' => (int) strtotime( (string) $r['created_at'] ), 'event' => (string) ( $r['event'] ?? '' ), 'status' => (string) ( $r['status'] ?? '' ), 'conclusion' => (string) ( $r['conclusion'] ?? '' ), 'url' => (string) ( $r['html_url'] ?? '' ) );
 	}
@@ -147,8 +147,13 @@ class DBD_Build {
 		elseif ( $r['conclusion'] !== 'success' ) { $res = 'it ' . ( $r['conclusion'] !== '' ? $r['conclusion'] : 'failed' ); }
 		else {
 			list( $repo ) = self::repo(); list( , $j ) = self::call( 'GET', 'repos/' . $repo . '/actions/runs/' . $r['id'] . '/jobs' ); $built = null;
-			foreach ( (array) ( $j['jobs'] ?? array() ) as $job ) { if ( ( $job['name'] ?? '' ) === 'build' ) { $built = ( $job['conclusion'] ?? '' ) === 'success'; } }
-			$res = $built === false ? 'stopped after the check (nothing new)' : 'built, then the site synced';
+			$synced = false;
+			foreach ( (array) ( $j['jobs'] ?? array() ) as $job ) {
+				if ( ( $job['name'] ?? '' ) !== 'build' ) { continue; } $built = ( $job['conclusion'] ?? '' ) === 'success';
+				foreach ( (array) ( $job['steps'] ?? array() ) as $sp ) { if ( ( $sp['name'] ?? '' ) === 'Tell the site to sync' && ( $sp['conclusion'] ?? '' ) === 'success' ) { $synced = true; } }
+			}
+			/* a build that succeeds may still have had nothing new to publish (or stopped on a missing nflverse file): only the sync step says it published (Greptile, PR #180) */
+			$res = $built === false ? 'stopped after the check (nothing new)' : ( $synced ? 'built new data, then the site synced' : 'ran, with nothing new to publish' );
 		}
 		$out = array( ucfirst( self::when( $r['created'] ) ) . ', ' . $how . ': ' . $res . '.', $r['url'] );
 		set_transient( 'dbd_build_last', $out, 120 ); return $out;
