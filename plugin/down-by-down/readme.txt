@@ -4,7 +4,7 @@ Tags: nfl, football, analytics, play-by-play
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 8.0
-Stable tag: 2.62.0
+Stable tag: 2.63.0
 License: GPLv2 or later
 
 How every NFL offense actually plays, drawn on the field from public play-by-play data.
@@ -30,6 +30,11 @@ build calls `POST /wp-json/dbd/v1/sync` with the token shown on Settings > Down 
 Not affiliated with the NFL or any team. No team logos are used; team marks are generated from team colors.
 
 == Changelog ==
+
+= 2.63.0 =
+* Share team and Share standings (SCOPE §105): the toolbar's Share item now also appears on team pages and the playoffs page, for admins only.
+* A team's graphic is its best rank among ten offense and defense measures, with its record and division place; the panel offers its best three.
+* The playoffs page shares the playoff picture, the AFC and NFC standings (all 16, the top 7 marked, with tiebreak lines) and each division. Each goes to Down by Down's accounts once a week, and each shows which networks it has reached.
 
 = 2.62.0 =
 * The site starts the data build (SCOPE §104). GitHub starts the hourly Build data run only now and then, so with a GitHub key saved on the Data tab the site asks every hour at :07 (September through February) and starts a run unless one began in the last 45 minutes. The workflow's own check still decides whether anything is new.

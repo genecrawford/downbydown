@@ -4057,3 +4057,86 @@ Size: S–M (one release, 2.62.0).
 - `DBD_Sync::after_webhook()`: the workflow now sends `{"built_at": …}`, and an older or failed fetch books `dbd_sync_retry` in 2 minutes, up to 5 times. The log row says "nothing yet: GitHub still had the old files; trying again in 2 minutes".
 - The Data tab gets the Data build box and a GitHub key form under Advanced (Save key, Remove the key). Needs a look shows `DBD_Build::warnings()`.
 - CI: the harness `build` mode, with a stand-in GitHub API, runs 24 checks. The admin mode checks the new box and that the key never prints.
+
+## 105. Share a team and the standings from the toolbar (scoped and mocked 2026-12-01, `mockup-v79/`)
+
+Gene: "just like we did for the players pages, the social sharing cards, let's scope and mock doing it with these page types: https://downbydown.com/team/min/ & the playoffs page, for playoff standings overall, divisions and AFC & NFC overall".
+
+**The same as §103, on two more page types:**
+- A toolbar item for admins only.
+- A panel: the graphic in the week's look, buttons to switch it, the text, Share…, Download graphic, Copy text.
+- **Post as Down by Down:** all four ticked, one post per network per week for each graphic.
+- **Post from your own account.**
+- Nothing printed for visitors.
+
+**On a team page** (`/team/min/` and its defense view), the item reads **Share team**:
+- **The graphic:** the team's best rank among ten measures, on offense and on defense:
+  - EPA a play, pass EPA a dropback, run EPA a carry, sack rate, third-down rate;
+  - red-zone TD rate, success rate, yards a play, yards a carry, explosive-play rate.
+  - These are the measures the site already ranks 1–32. The per-position target lines are left out.
+  - A tie goes to the earlier measure in that list, then offense before defense.
+- **Its layout:**
+  - **Team-color block:** the logo, city and nickname, then the record and division place, as the team page's header shows them ("8-3 · 3rd in the NFC North").
+  - **The measure:** the side (Offense or Defense) and its name, the number in red, the rank and "of 32 defenses", and the league average.
+  - **Also:** the next two ranks.
+- **Buttons:** the best three.
+- **Picks today:**
+  - Vikings: defense sack rate, 1st;
+  - Lions: offense run EPA a carry, 1st;
+  - Bills: offense run EPA a carry, 2nd.
+- **Text:** "The Vikings defense: 12% sack rate, 1st of 32 defenses, through Week 12."
+
+**On the playoffs page**, the item reads **Share standings**:
+- **The graphics:**
+  - **The playoff picture:** both conferences' seeds 1–7 if the season ended today, each with its record and BYE, DIVISION or WILD CARD.
+  - **AFC standings and NFC standings:** all 16 in the NFL's seeding order. A red line after the 7th marks "the top 7 make the playoffs", and a team that won a tie carries its tiebreak line ("Ahead of the Browns on conference record").
+  - **Each division (8):** the four teams in order, the leader on its team color. Each row has the record large, the division record, the point difference, and the tiebreak line where there is one.
+- **Buttons:** Playoff picture · AFC · NFC on one row, the eight divisions on a second.
+- **The marks:** the clinch and elimination marks (x, y, z, *, e) show beside a team once ESPN gives them, as they do on the site's standings (SCOPE §100).
+- **Texts:**
+  - "The NFL playoff picture if the season ended today, through Week 12. Byes: the Bills and the 49ers."
+  - "AFC standings through Week 12: the Bills (10-1) hold the 1 seed; the Patriots (6-5) are the last team in."
+  - "NFC North through Week 12: Bears 9-2, Lions 8-3, Vikings 8-3, Packers 6-5."
+
+**How it's built:**
+- `DBD_Share` is extended rather than copied.
+- **Card keys:**
+  - `share-team-{T}-{off|def}-{measure}-{look}`;
+  - `share-po-{picture|afc|nfc}-{look}`;
+  - `share-po-div-{afc-east…}-{look}`.
+- **Post records**, one per network per week: `share-{season}-w{N}-team-{T}` and `share-{season}-w{N}-po-{which}`.
+- The standings come from the same order and reasons the site's standings use (`standings.json` through `DBD_Hub`), so a graphic can't disagree with the page.
+
+**Left out:**
+- The hub's standings section (the playoffs page holds all of it).
+- Game pages.
+- The bracket's later rounds.
+
+**Tests:** the harness checks:
+- the team rule's order and tie rule over all 32 teams;
+- every graphic drawing at 1080×1350 in both looks;
+- the conference graphics matching `standings.json`'s order, 16 teams with the line after 7;
+- the eight divisions' orders;
+- the texts;
+- that a visitor gets nothing.
+
+Size: M (one release, 2.63.0).
+
+**Built as 2.63.0** (Gene: "Build it"):
+- **`DBD_Share` covers three kinds of page:**
+  - `here()` and `of()` return a player, `team-{T}` or `po`;
+  - `items()` gives each kind's buttons, with their texts and files;
+  - `render()` draws through `draw_player()`, `draw_team()` and `draw_po()`.
+  - Player keys and texts are unchanged.
+- **Standings use the site's own pieces:** the order and reasons from `standings.json`, `DBD_Hub::place()`, `why()` and `mark()`.
+- **The conference lists show the first tiebreak reason only,** and leave it out where it won't fit beside the name. A row whose logo can't be drawn shows the team's letters on its color.
+- **The panel's data now has rows** (`rows`), each graphic with its own posted marks.
+- **One post a week per network:**
+  - a player or a team: `share-{season}-w{N}-{id}`;
+  - each standings graphic: `share-{season}-w{N}-po-{which}`.
+- **CI (harness `share` mode) checks:**
+  - the team rule over all 32 teams (20 measures each), their texts and keys;
+  - 16 team and 14 standings graphics in both looks, and bad keys that must not draw;
+  - the 11 standings graphics: order, rows and texts against `standings.json`;
+  - that visitors get nothing on a team page or the playoffs page.
+- Player, team and hub pages render byte-identical to 2.62.0.

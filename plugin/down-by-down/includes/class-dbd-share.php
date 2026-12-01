@@ -132,19 +132,31 @@ class DBD_Share {
 			$p = DBD_Data::player_record( $row['team'], $id ); if ( ! $p ) { return null; }
 			$grp = $p['pos'] === 'QB' ? 'qb' : ( in_array( $p['pos'], array( 'RB', 'FB' ), true ) ? 'rb' : 'rec' );
 			$gpool = DBD_Grades::in_use( $p['grades']['pool'] ?? DBD_Grades::pool_of( $p['pos'] ) ?? $grp );
-			return array( 'side' => 'o', 'id' => $id, 'rec' => $p, 'team' => (string) $row['team'], 'name' => (string) $p['name'], 'pos' => (string) $p['pos'], 'num' => (string) ( $p['num'] ?? '' ), 'grp' => $grp, 'pool' => 'qualifying ' . DBD_Grades::pool_label( $gpool ) );
+			return array( 'kind' => 'p', 'side' => 'o', 'id' => $id, 'rec' => $p, 'team' => (string) $row['team'], 'name' => (string) $p['name'], 'pos' => (string) $p['pos'], 'num' => (string) ( $p['num'] ?? '' ), 'grp' => $grp, 'pool' => 'qualifying ' . DBD_Grades::pool_label( $gpool ) );
 		}
 		if ( $row ) { return null; }  /* a kicker's page has no ranked tiles */
 		$dr = DBD_Data::defender( $id ); if ( ! $dr ) { return null; }
 		$d = DBD_Data::defender_record( $dr['team'], $id ); if ( ! $d ) { return null; }
 		$role = in_array( $d['role'] ?? '', array( 'front', 'lb', 'db' ), true ) ? $d['role'] : 'front';
-		return array( 'side' => 'd', 'id' => $id, 'rec' => $d, 'team' => (string) $d['team'], 'name' => (string) $d['name'], 'pos' => (string) ( $d['pos'] ?? '' ), 'num' => (string) ( $d['num'] ?? '' ), 'grp' => $role, 'pool' => self::ROLE_NAME[ $role ] . ' with a regular role' );
+		return array( 'kind' => 'p', 'side' => 'd', 'id' => $id, 'rec' => $d, 'team' => (string) $d['team'], 'name' => (string) $d['name'], 'pos' => (string) ( $d['pos'] ?? '' ), 'num' => (string) ( $d['num'] ?? '' ), 'grp' => $role, 'pool' => self::ROLE_NAME[ $role ] . ' with a regular role' );
 	}
 
-	/** The page's player, when this is a player's or defender's page this season. */
+	/** What this page shares, this season: a player's or defender's page, a team page or the playoffs page (SCOPE §105); null elsewhere. */
 	public static function here() {
-		$r = DBD_Router::$route ?? null; if ( ! $r || ! in_array( $r['view'] ?? '', array( 'player', 'defender' ), true ) || DBD_Data::archived() ) { return null; }
-		return self::subject( $r['player']['id'] ?? '' );
+		$r = DBD_Router::$route ?? null; if ( ! $r || DBD_Data::archived() ) { return null; }
+		switch ( $r['view'] ?? '' ) {
+			case 'player': case 'defender': return self::subject( $r['player']['id'] ?? '' );
+			case 'team': return self::team_subject( (string) ( $r['team'] ?? '' ) );
+			case 'playoffs': return self::po_subject();
+		}
+		return null;
+	}
+	/** What a Post now names: a player id, team-MIN, or po. */
+	public static function of( $id ) {
+		$id = (string) $id;
+		if ( strpos( $id, 'team-' ) === 0 ) { return self::team_subject( substr( $id, 5 ) ); }
+		if ( $id === 'po' ) { return self::po_subject(); }
+		return self::subject( $id );
 	}
 
 	/**
@@ -204,23 +216,119 @@ class DBD_Share {
 	/** The page's last path part, for the download's name. */
 	public static function slug( $s ) { return preg_match( '#/player/([a-z0-9-]+)/?#', self::link( $s ), $m ) ? $m[1] : $s['id']; }
 
+	/* ------------------------------------------------------------------ a team and the standings (SCOPE §105) */
+
+	/** The measures a team is ranked on, 1 to 32: key => array( label, words in a sentence ). A tie goes to the earlier one, then offense. */
+	const MEASURES = array(
+		'epa' => array( 'EPA a play', 'EPA a play' ), 'pass_epa' => array( 'Pass EPA a dropback', 'pass EPA a dropback' ), 'run_epa' => array( 'Run EPA a carry', 'run EPA a carry' ),
+		'sack' => array( 'Sack rate', 'sack rate' ), 'third' => array( 'Third-down rate', 'third-down rate' ), 'rz_td' => array( 'Red-zone TD rate', 'red-zone TD rate' ),
+		'sr' => array( 'Success rate', 'success rate' ), 'ypp' => array( 'Yards a play', 'yards a play' ), 'ypc' => array( 'Yards a carry', 'yards a carry' ), 'expl' => array( 'Explosive-play rate', 'explosive-play rate' ),
+	);
+	const DIVS = array( 'AFC East', 'AFC North', 'AFC South', 'AFC West', 'NFC East', 'NFC North', 'NFC South', 'NFC West' );
+
+	public static function team_subject( $t ) {
+		$t = strtoupper( (string) $t ); $T = DBD_Data::team( $t ); if ( ! $T || ! preg_match( '/^[A-Z]{2,3}$/', $t ) ) { return null; }
+		return array( 'kind' => 'team', 'id' => 'team-' . $t, 'team' => $t, 'name' => 'the ' . (string) ( $T['nick'] ?? $t ), 'nick' => (string) ( $T['nick'] ?? $t ) );
+	}
+	public static function po_subject() { return DBD_Data::standings() ? array( 'kind' => 'po', 'id' => 'po', 'name' => 'the standings' ) : null; }
+
+	/** A team's ranked measures, best first: array( k (side-measure), side, m, lab, v, lg, r ). */
+	public static function team_stats( $t ) {
+		$M = DBD_Data::metrics(); $src = array( 'off' => 'off', 'def' => 'defense' ); $keys = array_keys( self::MEASURES ); $o = array();
+		foreach ( $src as $side => $from ) { foreach ( $keys as $i => $k ) {
+			$r = DBD_Data::rank( $side, $t, $k ); $v = $M[ $from ][ $t ][ $k ] ?? null; if ( ! $r || $v === null ) { continue; }
+			$o[] = array( 'k' => $side . '-' . $k, 'side' => $side, 'm' => $k, 'lab' => ( $side === 'off' ? 'Offense' : 'Defense' ) . ': ' . self::MEASURES[ $k ][0], 'v' => (string) DBD_Metrics::fmt( $k, $v ),
+				'lg' => (string) DBD_Metrics::fmt( $k, $M['league'][ $k ] ?? null ), 'r' => (int) $r, 'rank' => DBD_Grades::ordinal( (int) $r ), 'o' => array( (int) $r, $i, $side === 'off' ? 0 : 1 ) );
+		} }
+		usort( $o, function ( $a, $b ) { return $a['o'] <=> $b['o']; } );
+		return $o;
+	}
+	public static function team_text( $t, $x ) {
+		$side = $x['side'] === 'off' ? 'offense' : 'defense';
+		return 'The ' . ( DBD_Data::team( $t )['nick'] ?? $t ) . ' ' . $side . ': ' . $x['v'] . ' ' . self::MEASURES[ $x['m'] ][1] . ', ' . $x['rank'] . ' of 32 ' . $side . 's, through Week ' . (int) DBD_Data::through_week() . '.';
+	}
+
+	/** The standings in the NFL's order: array( array( team, why ) ). $which: AFC, NFC or a division. */
+	private static function order( $which ) { $S = DBD_Data::standings(); $l = isset( $S['conf'][ $which ] ) ? $S['conf'][ $which ] : ( $S['div'][ $which ] ?? array() ); return array_values( array_filter( (array) $l, function ( $r ) { return is_array( $r ) && DBD_Data::team( (string) ( $r[0] ?? '' ) ); } ) ); }
+	private static function nk( $a ) { return (string) ( DBD_Data::team( $a )['nick'] ?? $a ); }
+	/** Division records and point differences, from the finished regular-season games. */
+	private static function div_pd() {
+		static $c = null; if ( $c !== null ) { return $c; } $dv = array(); $pd = array();
+		foreach ( ( DBD_Data::schedule()['weeks'] ?? array() ) as $gl ) { foreach ( (array) $gl as $g ) {
+			if ( ! isset( $g['home_score'], $g['away_score'] ) || $g['home_score'] === null || ( $g['game_type'] ?? 'REG' ) !== 'REG' ) { continue; }
+			$h = $g['home']; $a = $g['away']; $pd[ $h ] = ( $pd[ $h ] ?? 0 ) + $g['home_score'] - $g['away_score']; $pd[ $a ] = ( $pd[ $a ] ?? 0 ) + $g['away_score'] - $g['home_score'];
+			if ( ( DBD_Data::team( $h )['div'] ?? 1 ) !== ( DBD_Data::team( $a )['div'] ?? 2 ) ) { continue; }
+			foreach ( array( $h => $g['home_score'] - $g['away_score'], $a => $g['away_score'] - $g['home_score'] ) as $x => $d ) { $dv[ $x ] = $dv[ $x ] ?? array( 0, 0, 0 ); $dv[ $x ][ $d > 0 ? 0 : ( $d < 0 ? 1 : 2 ) ]++; }
+		} }
+		return $c = array( $dv, $pd );
+	}
+	private static function wlt( $r ) { $r = (array) $r + array( 0, 0, 0 ); return (int) $r[0] . '-' . (int) $r[1] . ( $r[2] ? '-' . (int) $r[2] : '' ); }
+
+	/** The playoffs page's graphics: the playoff picture, each conference, each division. */
+	public static function po_items() {
+		if ( ! DBD_Data::standings() ) { return array(); } $N = (int) DBD_Data::through_week(); $o = array();
+		$a1 = self::order( 'AFC' ); $n1 = self::order( 'NFC' );
+		if ( count( $a1 ) >= 7 && count( $n1 ) >= 7 ) {
+			$o[] = array( 'k' => 'picture', 'lab' => 'Playoff picture', 'row' => 0, 'file' => 'dbd-playoff-picture.jpg', 'text' => 'The NFL playoff picture if the season ended today, through Week ' . $N . '. Byes: the ' . self::nk( $a1[0][0] ) . ' and the ' . self::nk( $n1[0][0] ) . '.' );
+		}
+		foreach ( array( 'AFC' => $a1, 'NFC' => $n1 ) as $cf => $l ) {
+			if ( count( $l ) < 7 ) { continue; }
+			$o[] = array( 'k' => strtolower( $cf ), 'lab' => $cf, 'row' => 0, 'file' => 'dbd-' . strtolower( $cf ) . '-standings.jpg', 'text' => $cf . ' standings through Week ' . $N . ': the ' . self::nk( $l[0][0] ) . ' (' . DBD_Data::record_text( $l[0][0] ) . ') hold the 1 seed; the ' . self::nk( $l[6][0] ) . ' (' . DBD_Data::record_text( $l[6][0] ) . ') are the last team in.' );
+		}
+		foreach ( self::DIVS as $dv ) {
+			$l = self::order( $dv ); if ( count( $l ) < 2 ) { continue; } $k = 'div-' . strtolower( str_replace( ' ', '-', $dv ) );
+			$o[] = array( 'k' => $k, 'lab' => $dv, 'row' => 1, 'file' => 'dbd-' . substr( $k, 4 ) . '.jpg', 'text' => $dv . ' through Week ' . $N . ': ' . implode( ', ', array_map( function ( $r ) { return self::nk( $r[0] ) . ' ' . DBD_Data::record_text( $r[0] ); }, $l ) ) . '.' );
+		}
+		return $o;
+	}
+
+	/** Everything a page can share, best first: array( k, lab, rank (the small label), text, file, row ). */
+	public static function items( $s ) {
+		if ( ! $s ) { return array(); }
+		if ( $s['kind'] === 'po' ) { return self::po_items(); }
+		if ( $s['kind'] === 'team' ) {
+			$nk = strtolower( preg_replace( '/[^A-Za-z0-9]+/', '-', $s['nick'] ) );
+			return array_map( function ( $x ) use ( $s, $nk ) { return array( 'k' => $x['k'], 'lab' => $x['lab'], 'rank' => $x['rank'], 'text' => self::team_text( $s['team'], $x ), 'file' => 'dbd-' . $nk . '-' . $x['side'] . '-' . str_replace( '_', '-', $x['m'] ) . '.jpg', 'row' => 0 ); }, self::team_stats( $s['team'] ) );
+		}
+		$slug = self::slug( $s );
+		return array_map( function ( $st ) use ( $s, $slug ) { return array( 'k' => $st['k'], 'lab' => $st['lab'], 'rank' => $st['rank'], 'text' => self::text( $s, $st ), 'file' => 'dbd-' . $slug . '-' . $st['k'] . '.jpg', 'row' => 0 ); }, self::stats( $s ) );
+	}
+	public static function item( $s, $k ) { foreach ( self::items( $s ) as $x ) { if ( $x['k'] === $k ) { return $x; } } return null; }
+	/** The page the posts link to. */
+	public static function page_link( $s ) {
+		if ( $s['kind'] === 'team' ) { return DBD_Router::url( array( 'team' => $s['team'] ) ); }
+		if ( $s['kind'] === 'po' ) { return DBD_Router::url( array( 'view' => 'playoffs' ) ); }
+		return self::link( $s );
+	}
+
 	/* ------------------------------------------------------------------ the graphic */
 
 	/** The week's look from the Share pack. */
 	public static function look() { return DBD_Tall::look( (int) DBD_Data::through_week() ); }
+	/** A graphic's card key: share-{player id | team-MIN | po}-{item}-{look}. */
 	public static function key( $id, $k, $look = null ) { return 'share-' . $id . '-' . $k . '-' . ( $look ?? self::look() ); }
-	public static function parse( $key ) { return preg_match( '/^share-(\d{2}-\d{7})-([a-z]{2,6})-(black|paper)$/', (string) $key, $m ) ? array( $m[1], $m[2], $m[3] ) : null; }
+	public static function parse( $key ) { return preg_match( '/^share-(\d{2}-\d{7}|team-[A-Z]{2,3}|po)-([a-z0-9_-]{2,24})-(black|paper)$/', (string) $key, $m ) ? array( $m[1], $m[2], $m[3] ) : null; }
 	/** The graphic's address. It carries the data stamp, so a browser that kept last week's graphic (served with a day's cache) asks again (Greptile, PR #179). */
 	public static function img_url( $id, $k ) { return add_query_arg( array( 'v' => substr( md5( DBD_Card::stamp() . ( DBD_Data::logos() ? '-l' : '' ) ), 0, 8 ) ), DBD_Card::jpg_url( self::key( $id, $k ) ) ); }
 
-	/** Draw a share graphic, 1080 × 1350, or null for a key that isn't one of his ranked stats. */
+	/** Draw a share graphic, 1080 × 1350, or null for a key that names nothing this page can share. */
 	public static function render( $key, $fetch ) {
 		$kp = self::parse( $key ); if ( ! $kp ) { return null; } list( $id, $k, $look ) = $kp;
-		$s = self::subject( $id ); $all = self::stats( $s ); $st = null; $rest = array();
+		$s = self::of( $id ); if ( ! $s ) { return null; }
+		if ( $s['kind'] === 'team' ) { return self::draw_team( $s, $k, $look, $fetch ); }
+		if ( $s['kind'] === 'po' ) { return self::item( $s, $k ) ? self::draw_po( $k, $look, $fetch ) : null; }
+		$all = self::stats( $s ); $st = null; $rest = array();
 		foreach ( $all as $x ) { if ( $x['k'] === $k && ! $st ) { $st = $x; } else { $rest[] = $x; } }
 		if ( ! $st ) { return null; }
+		return self::draw_player( $s, $st, $rest, $look, $fetch );
+	}
+	private static function up( $x ) { return function_exists( 'mb_strtoupper' ) ? mb_strtoupper( (string) $x ) : strtoupper( (string) $x ); }
+	private static function season_line() { return (int) DBD_Data::season() . ' SEASON · THROUGH WEEK ' . (int) DBD_Data::through_week(); }
+
+	private static function draw_player( $s, $st, $rest, $look, $fetch ) {
+		$id = $s['id'];
 		$c = new DBD_Tall_Canvas( $look, $fetch ); if ( ! $c->ok ) { return null; }
-		$W = DBD_Tall::W; $t = $s['team']; $c1 = DBD_Tall::c1( $t ); $ink = DBD_Tall::on( $c1 ); $bh = 560; $up = function ( $x ) { return function_exists( 'mb_strtoupper' ) ? mb_strtoupper( (string) $x ) : strtoupper( (string) $x ); };
+		$W = DBD_Tall::W; $t = $s['team']; $c1 = DBD_Tall::c1( $t ); $ink = DBD_Tall::on( $c1 ); $bh = 560; $up = function ( $x ) { return self::up( $x ); };
 		/* the team-color block: number, headshot (or the logo), the season line, logo, name, position and team */
 		$c->rect( 0, 0, $W, $bh, $c1 );
 		if ( $s['num'] !== '' ) { $c->text( $W - 20, 330, $s['num'], 'b', 400, DBD_Tall::mix( $c1, $ink, 0.13 ), true ); }
@@ -250,13 +358,92 @@ class DBD_Share {
 		$c->foot(); return $c->done();
 	}
 
+	/** A team's measure: the team-color block (logo, city and nickname, record and division place), the measure, its rank, the league average, the next two. */
+	private static function draw_team( $s, $k, $look, $fetch ) {
+		$all = self::team_stats( $s['team'] ); $x = null; $rest = array();
+		foreach ( $all as $y ) { if ( $y['k'] === $k && ! $x ) { $x = $y; } else { $rest[] = $y; } }
+		if ( ! $x ) { return null; }
+		$c = new DBD_Tall_Canvas( $look, $fetch ); if ( ! $c->ok ) { return null; }
+		$W = DBD_Tall::W; $t = $s['team']; $T = DBD_Data::team( $t ); $c1 = DBD_Tall::c1( $t ); $ink = DBD_Tall::on( $c1 ); $bh = 560;
+		$c->rect( 0, 0, $W, $bh, $c1 ); $c->logo( $t, 560, 70, 460, true );
+		$c->text( 56, 92, self::season_line(), 's', 30, $ink, false, 2.2 );
+		$name = (string) ( $T['name'] ?? $t ); $nick = (string) ( $T['nick'] ?? $t ); $city = trim( substr( $name, 0, max( 0, strlen( $name ) - strlen( $nick ) ) ) ); $city = $city !== '' ? $city : $nick;
+		$c->text( 56, 330, self::up( $city ), 's', $c->fit( self::up( $city ), 's', 56, 470 ), $ink ); $c->text( 56, 430, self::up( $nick ), 'b', $c->fit( self::up( $nick ), 'b', 120, 470 ), $ink );
+		$pl = DBD_Hub::place( $t ); $line = DBD_Data::record_text( $t ) . ( $pl ? ' · ' . DBD_Grades::ordinal( $pl ) . ' in the ' . (string) ( $T['div'] ?? '' ) : '' );
+		$c->text( 56, 490, self::up( $line ), 's', $c->fit( self::up( $line ), 's', 30, 480 ), $ink, false, 2.2 );
+		$side = $x['side'] === 'off' ? 'OFFENSE' : 'DEFENSE'; $lab = self::up( self::MEASURES[ $x['m'] ][0] );
+		$c->text( 56, 630, $side, 's', 34, $c->t['mut'], false, 2.4 ); $c->text( 56, 700, $lab, 'b', $c->fit( $lab, 'b', 72, $W - 112 ), $c->t['ink'] );
+		$vpx = $c->fit( $x['v'], 'b', 220, 470 ); $c->text( 50, 910, $x['v'], 'b', $vpx, $c->t['red'] ); $rx = 50 + $c->w( $x['v'], 'b', $vpx ) + 40;
+		$c->text( $rx, 800, self::up( $x['rank'] ), 'b', 96, $c->t['ink'] ); $c->text( $rx, 850, 'of 32 ' . strtolower( $side ) . 's', 'p', 30, $c->t['ink'] );
+		$c->text( 56, 970, 'League average ' . $x['lg'], 'p', 30, $c->t['mut'] );
+		if ( $rest ) {
+			$y = 1020; $c->rect( 56, $y, $W - 112, 2, $c->t['line'] ); $c->text( 56, $y + 50, 'ALSO', 's', 28, $c->t['mut'], false, 2.4 );
+			foreach ( array_slice( $rest, 0, 2 ) as $j => $o ) {
+				$yy = $y + 106 + $j * 80; $ol = ( $o['side'] === 'off' ? 'Offense · ' : 'Defense · ' ) . self::MEASURES[ $o['m'] ][0];
+				$c->text( 56, $yy, $ol, 'p', $c->fit( $ol, 'p', 32, 520 ), $c->t['ink'] ); $c->text( 700, $yy, $o['v'], 'b', 44, $c->t['ink'], true );
+				$c->text( $W - 56, $yy, $o['rank'] . ' of 32', 's', 32, $c->t['mut'], true ); $c->rect( 56, $yy + 26, $W - 112, 2, $c->t['line'] );
+			}
+		}
+		$c->foot(); return $c->done();
+	}
+
+	/** The playoffs page's graphics: the picture, a conference, a division. */
+	private static function draw_po( $k, $look, $fetch ) {
+		$c = new DBD_Tall_Canvas( $look, $fetch ); if ( ! $c->ok ) { return null; }
+		$W = DBD_Tall::W; $N = (int) DBD_Data::through_week(); $mk = function ( $a ) { $m = DBD_Hub::mark( $a ); return $m === '' ? '' : ' ' . $m; };
+		if ( $k === 'picture' ) {
+			$y = $c->title( array( 'THE PLAYOFF PICTURE' ), 'IF THE SEASON ENDED TODAY · THROUGH WEEK ' . $N ) + 40; $cw = ( $W - 112 - 40 ) / 2;
+			foreach ( array( 'AFC', 'NFC' ) as $i => $cf ) {
+				$x = 56 + $i * ( $cw + 40 ); $c->text( $x, $y + 40, $cf, 'b', 52, $c->t['ink'] );
+				foreach ( array_slice( self::order( $cf ), 0, 7 ) as $j => $r ) {
+					$a = $r[0]; $yy = $y + 72 + $j * 118; $c->rect( $x, $yy, $cw, 104, $c->t['row'] );
+					$c->text( $x + 22, $yy + 70, (string) ( $j + 1 ), 'b', 56, $j === 0 ? $c->t['red'] : $c->t['mut'] ); $c->tile( $a, $x + 70, $yy + 12, 80, 80 );
+					$nm = self::up( self::nk( $a ) ) . $mk( $a ); $c->text( $x + 168, $yy + 50, $nm, 'b', $c->fit( $nm, 'b', 40, $cw - 190 ), $c->t['ink'] );
+					$c->text( $x + 168, $yy + 86, DBD_Data::record_text( $a ) . '  ·  ' . ( $j === 0 ? 'BYE' : ( $j < 4 ? 'DIVISION' : 'WILD CARD' ) ), 's', 26, $c->t['mut'], false, 1.2 );
+				}
+			}
+			$c->foot(); return $c->done();
+		}
+		if ( $k === 'afc' || $k === 'nfc' ) {
+			$cf = strtoupper( $k ); $y = $c->title( array( $cf . ' STANDINGS' ), 'THROUGH WEEK ' . $N . ' · THE TOP 7 MAKE THE PLAYOFFS' ) + 22; $rh = 54;
+			foreach ( self::order( $cf ) as $j => $r ) {
+				$a = $r[0]; $yy = $y + $j * $rh + ( $j >= 7 ? 22 : 0 );
+				if ( $j === 7 ) { $c->rect( 56, $yy - 14, $W - 112, 3, $c->t['red'] ); }
+				if ( $j % 2 === 0 ) { $c->rect( 56, $yy, $W - 112, $rh - 4, $c->t['row'] ); }
+				$c->text( 70, $yy + 37, (string) ( $j + 1 ), 'b', 30, $j < 7 ? $c->t['red'] : $c->t['mut'] ); $c->tile( $a, 120, $yy + 5, 40, 40 );
+				$c->text( 178, $yy + 37, self::nk( $a ) . $mk( $a ), 'p', 30, $c->t['ink'] ); $c->text( $W - 72, $yy + 37, DBD_Data::record_text( $a ), 'b', 32, $c->t['ink'], true );
+				/* the first reason only, in the room between the name and the record, or left out (Dolphins: three steps wouldn't fit) */
+				$w = $r[1] ?? null; if ( is_array( $w ) && isset( $w['p'][0] ) ) { $w = array( 'p' => array( $w['p'][0] ) ); } $wt = DBD_Hub::why( $w );
+				$room = ( $W - 170 ) - ( 178 + $c->w( self::nk( $a ) . $mk( $a ), 'p', 30 ) + 30 );
+				if ( $wt !== '' ) { $px = $c->fit( $wt, 'p', 20, $room ); if ( $c->w( $wt, 'p', $px ) <= $room ) { $c->text( $W - 170, $yy + 34, $wt, 'p', $px, $c->t['mut'], true ); } }
+			}
+			$c->foot(); return $c->done();
+		}
+		$dv = null; foreach ( self::DIVS as $d ) { if ( 'div-' . strtolower( str_replace( ' ', '-', $d ) ) === $k ) { $dv = $d; } } if ( ! $dv ) { return null; }
+		list( $DR, $PD ) = self::div_pd(); $y = $c->title( array( self::up( $dv ) ), 'THROUGH WEEK ' . $N ) + 34; $rh = 236;
+		foreach ( self::order( $dv ) as $j => $r ) {
+			$a = $r[0]; $yy = $y + $j * $rh; $c1 = DBD_Tall::c1( $a ); $lead = $j === 0;
+			$c->rect( 56, $yy, $W - 112, $rh - 18, $lead ? $c1 : $c->t['row'] );
+			$ink = $lead ? DBD_Tall::on( $c1 ) : $c->t['ink']; $mut = $lead ? DBD_Tall::mix( $c1, $ink, 0.7 ) : $c->t['mut'];
+			$c->text( 84, $yy + 132, (string) ( $j + 1 ), 'b', 100, $lead ? $ink : $c->t['mut'] );
+			if ( $lead || DBD_Card::logo_bin( $a, $fetch ?: function () { return null; }, $lead || $c->th === 'black' ) ) { $c->logo( $a, 160, $yy + 30, 156, $lead || $c->th === 'black' ); } else { $c->tile( $a, 160, $yy + 30, 156, 156 ); }  /* no logo: its letters on its color, not on the row */
+			$nm = self::up( self::nk( $a ) ) . $mk( $a ); $c->text( 340, $yy + 92, $nm, 'b', $c->fit( $nm, 'b', 72, 400 ), $ink );
+			$d = (int) ( $PD[ $a ] ?? 0 ); $c->text( 340, $yy + 140, 'Division ' . self::wlt( $DR[ $a ] ?? array() ) . ' · points ' . ( $d > 0 ? '+' : '' ) . $d, 'p', 28, $mut );
+			$wt = DBD_Hub::why( $r[1] ?? null ); if ( $wt !== '' ) { $c->text( 340, $yy + 180, $wt, 'p', $c->fit( $wt, 'p', 25, 500 ), $mut ); }
+			$c->text( $W - 84, $yy + 132, DBD_Data::record_text( $a ), 'b', 96, $ink, true );
+		}
+		$c->foot(); return $c->done();
+	}
+
 	/* ------------------------------------------------------------------ the toolbar item and the panel */
 
-	/** The toolbar item, for an admin on a ranked player's page. */
+	const BAR = array( 'p' => 'Share player', 'team' => 'Share team', 'po' => 'Share standings' );
+
+	/** The toolbar item, for an admin on a page with something to share. */
 	public static function bar( $bar ) {
 		if ( ! self::admin() || ! is_object( $bar ) || ! method_exists( $bar, 'add_node' ) ) { return; }
-		$s = self::here(); if ( ! $s || ! self::stats( $s ) ) { return; }
-		$bar->add_node( array( 'id' => 'dbd-share', 'title' => '<span class="ab-icon" aria-hidden="true"></span><span class="ab-label">Share player</span>', 'href' => '#dbd-share', 'meta' => array( 'class' => 'dbd-share-node', 'title' => 'Share ' . $s['name'] ) ) );
+		$s = self::here(); if ( ! $s || ! self::items( $s ) ) { return; }
+		$bar->add_node( array( 'id' => 'dbd-share', 'title' => '<span class="ab-icon" aria-hidden="true"></span><span class="ab-label">' . esc_html( self::BAR[ $s['kind'] ] ) . '</span>', 'href' => '#dbd-share', 'meta' => array( 'class' => 'dbd-share-node', 'title' => 'Share ' . $s['name'] ) ) );
 	}
 
 	public static function assets() {
@@ -265,29 +452,38 @@ class DBD_Share {
 		wp_enqueue_script( 'dbd-share-player', DBD_URL . 'assets/share-player.js', array(), DBD_VERSION, true );
 	}
 
-	/** What the panel needs: the player, his best three, each network's state for him this week, the address to post through. */
+	/** The record each network keeps for one post a week: a player or a team (any of its graphics), or one standings graphic. */
+	public static function job_key( $id, $k = '' ) { return 'share-' . (int) DBD_Data::season() . '-w' . (int) DBD_Data::through_week() . '-' . $id . ( $id === 'po' ? '-' . $k : '' ); }
+
+	/**
+	 * What the panel needs: the buttons in rows (a player's or team's best three; the playoffs page's picture, conferences and divisions),
+	 * each with its text, graphic and the networks it has gone to this week, and the address to post through.
+	 */
 	public static function data( $s ) {
-		$link = self::link( $s ); $slug = self::slug( $s ); $stats = array();
-		foreach ( array_slice( self::stats( $s ), 0, 3 ) as $st ) {
-			$stats[] = array( 'k' => $st['k'], 'lab' => $st['lab'], 'rank' => $st['rank'], 'v' => $st['v'], 'n' => (int) $st['n'], 'text' => self::text( $s, $st ), 'img' => self::img_url( $s['id'], $st['k'] ), 'file' => 'dbd-' . $slug . '-' . $st['k'] . '.jpg' );
+		$all = self::items( $s ); if ( $s['kind'] !== 'po' ) { $all = array_slice( $all, 0, 3 ); }
+		$rows = array( array(), array() );
+		foreach ( $all as $x ) {
+			$jk = self::job_key( $s['id'], $x['k'] ); $done = array();
+			foreach ( array_keys( self::NETS ) as $n ) { list( , $l ) = self::net_state( $n, $jk ); if ( $l !== '' ) { $done[ $n ] = $l; } }
+			$rows[ (int) $x['row'] ][] = array( 'k' => $x['k'], 'lab' => $x['lab'], 'rank' => $x['rank'] ?? '', 'text' => $x['text'], 'img' => self::img_url( $s['id'], $x['k'] ), 'file' => $x['file'], 'posted' => (object) $done );
 		}
-		$nets = array(); $jk = self::job_key( $s['id'] );
-		foreach ( self::NETS as $n => $name ) { list( $on, $link0 ) = self::net_state( $n, $jk ); $nets[] = array( 'n' => $n, 'name' => $name, 'on' => $on, 'posted' => $link0 ); }
-		return array( 'id' => $s['id'], 'name' => $s['name'], 'url' => $link, 'stats' => $stats, 'nets' => $nets, 'ajax' => function_exists( 'admin_url' ) ? admin_url( 'admin-ajax.php' ) : '', 'nonce' => function_exists( 'wp_create_nonce' ) ? wp_create_nonce( self::NONCE ) : '' );
+		$nets = array(); foreach ( self::NETS as $n => $name ) { list( $on ) = self::net_state( $n, '' ); $nets[] = array( 'n' => $n, 'name' => $name, 'on' => $on ); }
+		return array( 'id' => $s['id'], 'name' => $s['name'], 'kind' => $s['kind'], 'url' => self::page_link( $s ), 'lab' => $s['kind'] === 'po' ? 'Graphic' : 'Stat', 'rows' => array_values( array_filter( $rows ) ), 'nets' => $nets,
+			'ajax' => function_exists( 'admin_url' ) ? admin_url( 'admin-ajax.php' ) : '', 'nonce' => function_exists( 'wp_create_nonce' ) ? wp_create_nonce( self::NONCE ) : '' );
 	}
 
-	/** The panel, in the footer: for an admin on a ranked player's page, and nothing for anyone else. */
+	/** The panel, in the footer: for an admin on a page with something to share, and nothing for anyone else. */
 	public static function footer() { echo self::panel(); }
 	public static function panel() {
 		if ( ! self::admin() ) { return ''; }
-		$s = self::here(); if ( ! $s || ! self::stats( $s ) ) { return ''; }
+		$s = self::here(); if ( ! $s || ! self::items( $s ) ) { return ''; }
 		$d = self::data( $s );
-		$box = function ( $x ) { return '<label class="dbs-net" data-net="' . esc_attr( $x['n'] ) . '"><input type="checkbox" value="' . esc_attr( $x['n'] ) . '"' . ( $x['on'] && $x['posted'] === '' ? ' checked' : '' ) . ( ! $x['on'] || $x['posted'] !== '' ? ' disabled' : '' ) . '>' . esc_html( $x['name'] ) . '</label>'; };
+		$box = function ( $x ) { return '<label class="dbs-net" data-net="' . esc_attr( $x['n'] ) . '"><input type="checkbox" value="' . esc_attr( $x['n'] ) . '"' . ( $x['on'] ? ' checked' : ' disabled' ) . '>' . esc_html( $x['name'] ) . '</label>'; };
 		return '<dialog class="dbs" id="dbd-share" aria-labelledby="dbs-h"><div class="dbs-in">'
 			. '<div class="dbs-top"><h2 id="dbs-h">Share ' . esc_html( $s['name'] ) . '</h2><button type="button" class="dbs-x" aria-label="Close">×</button></div>'
 			. '<figure class="dbs-fig"><img alt="" width="360" height="450" decoding="async"></figure>'
 			. '<div class="dbs-side">'
-			. '<p class="dbs-lab dbs-first" id="dbs-sl">Stat</p><div class="dbs-stats" role="group" aria-labelledby="dbs-sl"></div>'
+			. '<p class="dbs-lab dbs-first" id="dbs-sl">' . esc_html( $d['lab'] ) . '</p><div class="dbs-stats" role="group" aria-labelledby="dbs-sl"></div>'
 			. '<p class="dbs-lab"><label for="dbs-t">Text</label></p><textarea id="dbs-t" rows="4" readonly></textarea>'
 			. '<div class="dbs-btns"><button type="button" class="dbs-b pri dbs-share" hidden>Share…</button><a class="dbs-b dbs-dl" download>Download graphic</a><button type="button" class="dbs-b dbs-copy">Copy text</button></div>'
 			. '<p class="dbs-msg" role="status" aria-live="polite"></p>'
@@ -303,16 +499,13 @@ class DBD_Share {
 
 	/* ------------------------------------------------------------------ Post now */
 
-	/** One post per network per player per week: the record's key on each network. */
-	public static function job_key( $id ) { return 'share-' . (int) DBD_Data::season() . '-w' . (int) DBD_Data::through_week() . '-' . $id; }
-
-	/** A network's state for this player-week: array( connected, the post's link or '' ). */
+	/** A network's state: array( connected, the link of this record's post or '' ). $jk '' asks only whether it's connected. */
 	public static function net_state( $n, $jk ) {
 		switch ( $n ) {
-			case 'ig':   $on = DBD_Instagram::can_post(); $j = DBD_Instagram::job( $jk ); break;
-			case 'bsky': $on = DBD_Bluesky::connected(); $j = DBD_Bluesky::job( $jk ); break;
-			case 'x':    $on = DBD_X::connected(); $j = DBD_X::job( $jk ); break;
-			case 'th':   $on = DBD_Threads::connected(); $j = DBD_Threads::job( $jk ); break;
+			case 'ig':   $on = DBD_Instagram::can_post(); $j = $jk !== '' ? DBD_Instagram::job( $jk ) : null; break;
+			case 'bsky': $on = DBD_Bluesky::connected(); $j = $jk !== '' ? DBD_Bluesky::job( $jk ) : null; break;
+			case 'x':    $on = DBD_X::connected(); $j = $jk !== '' ? DBD_X::job( $jk ) : null; break;
+			case 'th':   $on = DBD_Threads::connected(); $j = $jk !== '' ? DBD_Threads::job( $jk ) : null; break;
 			default:     return array( false, '' );
 		}
 		if ( ( $j['state'] ?? '' ) !== 'sent' ) { return array( (bool) $on, '' ); }
@@ -320,14 +513,14 @@ class DBD_Share {
 	}
 
 	/** The Instagram caption: the text, the bio line, then #NFL and the team. */
-	public static function caption( $s, $text ) { return $text . "\n\nLink in bio (downbydown.com)\n\n#NFL " . DBD_Pack::tag( $s['team'] ); }
+	public static function caption( $s, $text ) { return $text . "\n\nLink in bio (downbydown.com)\n\n#NFL" . ( ! empty( $s['team'] ) ? ' ' . DBD_Pack::tag( $s['team'] ) : '' ); }
 
-	/** Post one player's stat to one of Down by Down's networks: array( link, error ). */
+	/** Post one graphic to one of Down by Down's networks: array( link, error ). $id: a player id, team-MIN or po. */
 	public static function post( $id, $k, $net ) {
-		$s = self::subject( $id ); $st = $s ? self::stat( $s, $k ) : null; if ( ! $st ) { return array( '', 'that stat isn’t one of his ranked stats' ); }
+		$s = self::of( $id ); $it = $s ? self::item( $s, $k ) : null; if ( ! $it ) { return array( '', 'that isn’t something this page can share' ); }
 		if ( ! isset( self::NETS[ $net ] ) ) { return array( '', 'not a network' ); }
-		$key = self::key( $id, $k ); list( $file ) = DBD_Card::ensure( $key, true ); if ( $file === '' ) { return array( '', 'the graphic couldn’t be drawn' ); }
-		$text = self::text( $s, $st ); $link = self::link( $s ); $jk = self::job_key( $id ); $img = self::img_url( $id, $k );
+		$key = self::key( $s['id'], $k ); list( $file ) = DBD_Card::ensure( $key, true ); if ( $file === '' ) { return array( '', 'the graphic couldn’t be drawn' ); }
+		$text = $it['text']; $link = self::page_link( $s ); $jk = self::job_key( $s['id'], $k ); $img = self::img_url( $s['id'], $k );
 		switch ( $net ) {
 			case 'x':    return DBD_X::share( $jk, $text . ' ' . $link, $file );
 			case 'bsky': return DBD_Bluesky::share( $jk, $text, $link, $file, $text );
