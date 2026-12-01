@@ -33,7 +33,11 @@
     }).join('');
     nets();
   }
-  dlg.querySelector('.dbs-stats').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) { S = +b.dataset.i; st.innerHTML = ''; paint(); } });
+  /* each graphic keeps its own Post now results; a result that comes back while another graphic is showing lands in its own list (Greptile, PR #181) */
+  function log(s) { if (!s.log) { s.log = document.createElement('div'); } return s.log; }
+  function showLog() { st.innerHTML = ''; [].slice.call(log(cur()).children).forEach(function (li) { st.appendChild(li); }); }
+  function keep() { var s = cur(); [].slice.call(st.children).forEach(function (li) { log(s).appendChild(li); }); }
+  dlg.querySelector('.dbs-stats').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) { keep(); S = +b.dataset.i; paint(); showLog(); } });
 
   /* open from the toolbar item; close with ×, Esc or a click outside */
   function open(e) { if (e) e.preventDefault(); paint(); if (!dlg.open) dlg.showModal(); }
@@ -62,14 +66,15 @@
   now.addEventListener('click', function () {
     var picks = [].slice.call(dlg.querySelectorAll('.dbs-nets input:checked:not(:disabled)')).map(function (x) { return x.value; });
     if (!picks.length) { st.innerHTML = '<li>Tick at least one network.</li>'; return; }
-    var s = cur(), left = picks.length; now.disabled = true; st.innerHTML = '';
+    var s = cur(), left = picks.length; now.disabled = true; st.innerHTML = ''; log(s).innerHTML = '';
     picks.forEach(function (n) {
-      var name = (D.nets.filter(function (x) { return x.n === n; })[0] || {}).name || n, li = document.createElement('li'); li.textContent = name + ': posting…'; st.appendChild(li);
+      var name = (D.nets.filter(function (x) { return x.n === n; })[0] || {}).name || n, li = document.createElement('li'); li.textContent = name + ': posting…'; (cur() === s ? st : log(s)).appendChild(li);
       var f = new FormData(); f.append('action', 'dbd_share_post'); f.append('nonce', D.nonce); f.append('id', D.id); f.append('k', s.k); f.append('net', n);
       fetch(D.ajax, { method: 'POST', body: f, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) {
         if (j && j.success) {
           var l = j.data && j.data.link; li.innerHTML = esc(name) + ': <b>posted</b>' + (l ? ' · <a href="' + esc(l) + '" target="_blank" rel="noopener">View post</a>' : '');
-          if (!s.posted || Array.isArray(s.posted)) s.posted = {}; s.posted[n] = l || '#'; if (cur() === s) nets();
+          (D.kind === 'po' ? [s] : I).forEach(function (x) { if (!x.posted || Array.isArray(x.posted)) x.posted = {}; x.posted[n] = l || '#'; });  /* a player's or team's week is one post per network, whichever stat (Greptile, PR #181) */
+          nets();
         } else { li.innerHTML = esc(name) + ': <span class="dbs-fail">failed</span>, ' + esc((j && j.data && j.data.err) || 'no answer') + '. Tick it and press Post now to try again.'; }
       }).catch(function () { li.innerHTML = esc(name) + ': <span class="dbs-fail">no answer</span>. It may still have posted: reload before trying again.'; })
         .then(function () { if (--left === 0) now.disabled = false; });
