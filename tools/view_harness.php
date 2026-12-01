@@ -76,8 +76,9 @@ function wp_schedule_single_event() {} function wp_next_scheduled() { return fal
 
 /* ---- the plugin, minus the bootstrap and admin. The SEO class extends a WordPress sitemap base class; an empty stand-in lets it load. */
 if ( ! class_exists( 'WP_Sitemaps_Provider' ) ) { class WP_Sitemaps_Provider { public $name = ''; public $object_type = ''; } }
-foreach ( array( 'class-dbd-data', 'class-dbd-marks', 'class-dbd-grades', 'class-dbd-metrics', 'class-dbd-takeaways', 'class-dbd-lineup', 'class-dbd-fantasy', 'class-dbd-myteam', 'class-dbd-leaders', 'class-dbd-kicker', 'class-dbd-defense', 'class-dbd-scatter', 'class-dbd-rush', 'class-dbd-week', 'class-dbd-fanweek', 'class-dbd-playoffs', 'class-dbd-po-posts', 'class-dbd-throws', 'class-dbd-hub', 'class-dbd-hawk', 'class-dbd-compare', 'class-dbd-season', 'class-dbd-boards', 'class-dbd-sync', 'class-dbd-tall', 'class-dbd-card', 'class-dbd-urls', 'class-dbd-router', 'class-dbd-seo', 'class-dbd-blocks', 'class-dbd-nav', 'class-dbd-post', 'class-dbd-news', 'class-dbd-email', 'class-dbd-videos', 'class-dbd-growth', 'class-dbd-signup', 'class-dbd-pack', 'class-dbd-pack-mail', 'class-dbd-instagram', 'class-dbd-bluesky', 'class-dbd-x', 'class-dbd-threads', 'class-dbd-autopub', 'class-dbd-share', 'class-dbd-board-mail' ) as $c ) { $f = DBD_PATH . 'includes/' . $c . '.php'; if ( is_readable( $f ) ) { require $f; } }
+foreach ( array( 'class-dbd-data', 'class-dbd-marks', 'class-dbd-grades', 'class-dbd-metrics', 'class-dbd-takeaways', 'class-dbd-lineup', 'class-dbd-fantasy', 'class-dbd-myteam', 'class-dbd-leaders', 'class-dbd-kicker', 'class-dbd-defense', 'class-dbd-scatter', 'class-dbd-rush', 'class-dbd-week', 'class-dbd-fanweek', 'class-dbd-playoffs', 'class-dbd-po-posts', 'class-dbd-throws', 'class-dbd-hub', 'class-dbd-hawk', 'class-dbd-compare', 'class-dbd-season', 'class-dbd-boards', 'class-dbd-sync', 'class-dbd-tall', 'class-dbd-card', 'class-dbd-urls', 'class-dbd-router', 'class-dbd-seo', 'class-dbd-blocks', 'class-dbd-nav', 'class-dbd-post', 'class-dbd-news', 'class-dbd-email', 'class-dbd-videos', 'class-dbd-growth', 'class-dbd-signup', 'class-dbd-pack', 'class-dbd-pack-mail', 'class-dbd-instagram', 'class-dbd-bluesky', 'class-dbd-x', 'class-dbd-threads', 'class-dbd-autopub', 'class-dbd-share', 'class-dbd-build', 'class-dbd-board-mail' ) as $c ) { $f = DBD_PATH . 'includes/' . $c . '.php'; if ( is_readable( $f ) ) { require $f; } }
 
+if ( class_exists( 'DBD_Build' ) ) { DBD_Build::$http = function () { return null; }; }  /* no GitHub in the harness unless a mode stands one in (SCOPE §104) */
 if ( getenv( 'DBD_HARNESS_SIGN' ) ) { $GLOBALS['dbd_opt'] = array( 'dbd_email' => array( 'on' => true, 'key' => 'harness', 'list' => 4, 'tpl' => 5 ) ); }  /* the email set up, so pages draw the signup strip (SCOPE §66) */
 if ( getenv( 'DBD_HARNESS_NOW' ) && class_exists( 'DBD_News' ) ) { DBD_News::$now = (int) getenv( 'DBD_HARNESS_NOW' ); }
 
@@ -936,6 +937,65 @@ if ( $view === 'autopub' ) {
 	echo "autopub week $n: $bad problems, $warnings warnings\n"; exit( $bad || $warnings ? 1 : 0 );
 }
 /* ---- the tall graphics (SCOPE §85): every post in both looks at 1080×1350 under 1 MB, long names, the fallbacks, League Leaders and the weekly look. Images land in $arg/ */
+/* ---- The site starts the data build (SCOPE §104): a stand-in GitHub API, the hourly check's choices, the key, and the webhook's retry. */
+if ( $view === 'build' ) {
+	$bad = 0; $ck = function ( $ok, $what ) use ( &$bad ) { echo '  ' . ( $ok ? 'ok   ' : 'WRONG' ) . " $what\n"; if ( ! $ok ) { $bad++; } };
+	$GLOBALS['dbd_opt'] = array(); $GLOBALS['htr'] = array();
+	if ( ! function_exists( 'wp_remote_retrieve_headers' ) ) { function wp_remote_retrieve_headers( $r ) { return is_array( $r ) ? ( $r['headers'] ?? array() ) : array(); } }
+	if ( ! function_exists( 'delete_option' ) ) { function delete_option( $k ) { unset( $GLOBALS['dbd_opt'][ $k ] ); return true; } }
+	$calls = array(); $run_at = 0; $answer = array();
+	DBD_Build::$http = function ( $m, $url, $args ) use ( &$calls, &$run_at, &$answer ) {
+		$calls[] = array( $m, $url, isset( $args['body'] ) ? json_decode( $args['body'], true ) : null, $args['headers']['Authorization'] ?? '' );
+		$hd = array( 'github-authentication-token-expiration' => '2027-12-01 12:00:00 UTC' );
+		if ( preg_match( '#/dispatches$#', $url ) ) { $c = $answer['dispatch'] ?? 204; return array( 'response' => array( 'code' => $c ), 'body' => $c === 204 ? '' : '{"message":"Bad credentials"}', 'headers' => $hd ); }
+		if ( preg_match( '#/runs\?per_page=1$#', $url ) ) { return array( 'response' => array( 'code' => 200 ), 'body' => json_encode( array( 'workflow_runs' => array( array( 'id' => 9, 'created_at' => gmdate( 'Y-m-d\TH:i:s\Z', $run_at ), 'event' => 'schedule', 'status' => 'completed', 'conclusion' => 'success', 'html_url' => 'https://github.com/x/runs/9' ) ) ) ), 'headers' => $hd ); }
+		if ( preg_match( '#/workflows/build-data\.yml$#', $url ) ) { $c = $answer['read'] ?? 200; return array( 'response' => array( 'code' => $c ), 'body' => $c === 200 ? '{"name":"Build data"}' : '{"message":"Not Found"}', 'headers' => $hd ); }
+		return array( 'response' => array( 'code' => 404 ), 'body' => '{}', 'headers' => array() );
+	};
+	$now = strtotime( '2026-12-01 11:07:00 UTC' ); DBD_Build::$now = $now; $posts = function () use ( &$calls ) { return array_values( array_filter( $calls, function ( $c ) { return $c[0] === 'POST'; } ) ); };
+	$ck( DBD_Build::repo() === array( 'genecrawford/downbydown', 'main' ), 'the repository and branch come from the data source' );
+	$GLOBALS['dbd_opt']['dbd_source_url'] = 'https://raw.githubusercontent.com/someone/fork/dev/data/'; $ck( DBD_Build::repo() === array( 'someone/fork', 'dev' ), 'a different source gives its own repository' ); unset( $GLOBALS['dbd_opt']['dbd_source_url'] );
+	/* no key */
+	DBD_Build::hourly(); $ck( ! $calls, 'no key: the hourly check asks GitHub nothing' );
+	list( $did ) = DBD_Build::check( false ); $ck( $did === 'nokey' && ! $calls, 'no key: a check says so' );
+	$w = DBD_Build::warnings(); $ck( count( $w ) === 1 && $w[0][0] === 'warn', 'no key in season: Needs a look warns' );
+	/* saving a key */
+	$ck( DBD_Build::save_key( 'not a key' ) !== '' && ! DBD_Build::key(), 'a pasted thing that isn’t a key is refused' );
+	$answer['read'] = 404; $e = DBD_Build::save_key( 'github_pat_11ABCDEFGHIJKLMNOPQRS_wxyz' ); $ck( strpos( $e, 'can’t see genecrawford/downbydown' ) !== false && ! DBD_Build::key(), 'a key that can’t see the repository is refused' );
+	$answer['read'] = 200; $calls = array(); $e = DBD_Build::save_key( '  github_pat_11ABCDEFGHIJKLMNOPQRS_wxyz ' ); $k = DBD_Build::key();
+	$ck( $e === '' && $k && $k['last4'] === 'wxyz' && $k['expires'] === strtotime( '2027-12-01 12:00:00 UTC' ), 'a good key is kept with its last four and its expiry' );
+	$ck( ( $calls[0][3] ?? '' ) === 'Bearer github_pat_11ABCDEFGHIJKLMNOPQRS_wxyz', 'the key goes as a Bearer header' );
+	/* the hourly check */
+	$calls = array(); $run_at = $now - 20 * 60; list( $did, $msg ) = DBD_Build::check( false );
+	$ck( $did === 'left' && ! $posts() && strpos( $msg, '20 minutes' ) !== false, 'a run 20 minutes ago is left alone' );
+	$calls = array(); $run_at = $now - 2 * 3600; list( $did ) = DBD_Build::check( false ); $p = $posts();
+	$ck( $did === 'started' && count( $p ) === 1 && preg_match( '#repos/genecrawford/downbydown/actions/workflows/build-data\.yml/dispatches$#', $p[0][1] ) && $p[0][2] === array( 'ref' => 'main', 'inputs' => array( 'force' => 'false' ) ), 'a run 2 hours ago: the site starts one, force off, on main' );
+	$calls = array(); $run_at = $now - 5 * 60; list( $did ) = DBD_Build::check( true ); $p = $posts();
+	$ck( $did === 'started' && count( $p ) === 1 && $p[0][2]['inputs']['force'] === 'true', 'Start a build now: a full build even right after a run' );
+	$calls = array(); DBD_Build::$now = strtotime( '2026-07-10 11:07:00 UTC' ); DBD_Build::hourly(); $ck( ! $calls, 'July: the hourly check does nothing' ); DBD_Build::$now = $now;
+	$calls = array(); $run_at = $now - 3 * 3600; DBD_Build::hourly(); $ck( count( $posts() ) === 1, 'December: the hourly check starts one' );
+	/* refusals */
+	$answer['dispatch'] = 401; list( $did ) = DBD_Build::check( false ); $w = DBD_Build::warnings();
+	$ck( $did === 'refused' && $w && $w[0][0] === 'bad' && strpos( $w[0][1], 'refused the key' ) !== false, 'a refused key is recorded and flagged' );
+	$answer['dispatch'] = 500; DBD_Build::check( false ); DBD_Build::check( false ); DBD_Build::check( false ); $w = DBD_Build::warnings();
+	$ck( (int) DBD_Build::state()['fails'] >= 3 && $w && strpos( $w[0][1], 'tries to start the data build failed' ) !== false, 'three failed starts in a row are flagged' );
+	$answer['dispatch'] = 204; $run_at = $now - 3 * 3600; DBD_Build::check( false ); $ck( (int) DBD_Build::state()['fails'] === 0 && ! DBD_Build::warnings(), 'a start that works clears the flag' );
+	/* expiry */
+	$k = DBD_Build::key(); $k['expires'] = $now + 10 * DAY_IN_SECONDS; $GLOBALS['dbd_opt']['dbd_gh_key'] = $k; $answer['nohdr'] = 1;
+	$w = array_values( array_filter( DBD_Build::warnings(), function ( $x ) { return strpos( $x[1], 'expires' ) !== false; } ) ); $ck( count( $w ) === 1 && $w[0][0] === 'warn', 'a key expiring in 10 days is flagged' );
+	DBD_Build::remove_key(); $ck( ! DBD_Build::key(), 'Remove the key clears it' );
+	/* the webhook's retry */
+	$want0 = '2026-12-01T12:22:40Z';
+	$ck( DBD_Sync::after_webhook( $want0, array( 'ok' => true, 'built_at' => '2026-11-30T23:40:27Z' ), 1 ) === true, 'an older manifest than the build sent: try again' );
+	$ck( DBD_Sync::after_webhook( $want0, array( 'ok' => true, 'built_at' => $want0 ), 1 ) === false, 'the same manifest: done' );
+	$ck( DBD_Sync::after_webhook( $want0, array( 'ok' => false, 'built_at' => '' ), 2 ) === true, 'a failed fetch: try again' );
+	$ck( DBD_Sync::after_webhook( $want0, array( 'ok' => true, 'built_at' => '2026-11-30T23:40:27Z' ), 6 ) === false, 'after 5 tries it stops' );
+	$ck( DBD_Sync::after_webhook( '', array( 'ok' => true, 'built_at' => '2026-11-30T23:40:27Z' ), 1 ) === false && DBD_Sync::after_webhook( 'soon', array( 'ok' => true ), 1 ) === false, 'a call without a built_at (an older workflow) doesn’t retry' );
+	DBD_Build::$now = null;
+	if ( $warnings ) { echo "  WRONG $warnings warnings\n"; $bad++; }
+	echo 'build: ' . ( $bad ? "$bad WRONG" : 'all pass' ) . "\n"; exit( $bad ? 1 : 0 );
+}
+
 /* ---- Share player (SCOPE §103): the best-stat rule over every player, the graphics, and nothing for a visitor.
    share [ids]: the picks for these players (default: a spread of positions) are printed; the checks run over everyone. */
 if ( $view === 'share' ) {
@@ -1293,6 +1353,8 @@ if ( $view === 'admin' ) {
 		'dbd_sync_log' => array( array( 'time' => '2026-11-11 11:04:00', 'trigger' => 'push', 'ok' => false, 'error' => 'manifest.json: HTTP 502', 'changed' => array(), 'seconds' => 2.1 ), array( 'time' => '2026-11-10 23:05:00', 'trigger' => 'push', 'ok' => true, 'error' => '', 'changed' => array( 'a', 'b' ), 'seconds' => 4.1 ) ),
 		'dbd_news_status' => array( 'at' => 1793900000, 'secs' => 7, 'feeds' => array( 'site:MIN' => array( 'ok' => true, 'n' => 5, 'err' => '' ), 'fan:WAS' => array( 'ok' => false, 'err' => 'HTTP 503', 'last' => 1793800000 ) ) ),
 		'dbd_sync_token' => 'harness-token',
+		'dbd_gh_key' => array( 'key' => 'github_pat_HARNESSSECRET0123456789abcd', 'last4' => 'abcd', 'expires' => 1830000000, 'set_at' => 1793900000 ),  /* SCOPE §104 */
+		'dbd_build_state' => array( 'at' => 1793900000, 'did' => 'left', 'msg' => 'A run started 12 minutes earlier, so the site left it alone.', 'fails' => 0 ),
 		'dbd_bsky_conn' => array( 'pass' => 'app-pass', 'handle' => 'downbydown.bsky.social', 'did' => 'did:plc:harness', 'checked' => 1793900000 ),  /* Auto publish (SCOPE §81): Bluesky connected, Instagram not */
 		'googlesitekit_analytics-4_settings' => array( 'propertyID' => '123456' ),
 		'googlesitekit_search-console_settings' => array( 'propertyID' => 'https://example.test/' ),
@@ -1326,7 +1388,7 @@ if ( $view === 'admin' ) {
 		'wk' => array( 'The weekly post', 'Weeks', 'The Tuesday email', 'Send log', 'sent to 198', 'won’t send until Brevo is set up', 'Waiting for the confirmation template', 'action=dbd_email_again&post=103', 'Try again', 'id="dbd-boards"', 'Board emails', 'name="dbd_email[boards]"', 'Add the Brevo API key above to send a test.' ),
 		'nw' => array( 'Fetching', 'Sources', 'HTTP 503', 'Fetch news and videos now', 'Videos', 'Game highlights' ),
 		'st' => array( 'Photos and logos', 'Addresses', 'Search and sharing', 'Using it in the theme', 'value="dbd"' ),
-		'dt' => array( 'Current data', 'Sync log', 'Seasons', 'Share cards', 'value="dbd_data"', 'harness-token' ),
+		'dt' => array( 'Current data', 'Sync log', 'Seasons', 'Share cards', 'value="dbd_data"', 'harness-token', 'id="dbd-build"', 'Data build', 'This site every hour at :07', 'left it alone', 'Set, ending ····abcd', 'Start a build now', 'name="dbd_gh_key"', 'value="dbd_gh_key"', 'Remove the key' ),
 		'gr' => array( 'Visits by source', 'data-g="sources"', 'Google search', 'data-g="search"', 'Titles to tune', 'data-g="tune"', 'data-g="copy"', 'Top landing pages', 'data-g="landing"', 'Brevo isn’t set up', 'data-g="shares"', 'data-g="signups"', 'analytics.google.com/analytics/web/#/p123456/', 'resource_id=https%3A%2F%2Fexample.test%2F', 'page=googlesitekit-dashboard' ) );
 	$want['sp'] = array( 'class="sp-po"', 'Playoff posts', 'The Playoffs switch is off, so none will post.', 'Not ready yet', 'class="sp-views"', 'class="sp-cal"', 'class="sp-post"', 'class="sp-legend"', 'class="sp-next"', 'class="sp-d on"', 'Where it goes', '9:00 AM', 'name="week"', 'Reddit, X, Bluesky and Threads open with the post filled in.',
 		'The biggest swing', 'A usage riser', 'Best and worst offense', 'A target-share mover', 'Week leaders', '-leaders.png"', 'Keys to the game, Week ', 'class="sp-game"', 'Post by hand', 'Also fits r/',
@@ -1358,6 +1420,7 @@ if ( $view === 'admin' ) {
 		$forms = substr_count( $h, '<form' ); $nested = preg_match( '#<form(?:(?!</form>).)*<form#s', $h );
 		echo "  admin $k (" . $t[1] . '): ' . strlen( $h ) . " bytes, $forms forms" . ( $miss ? ', MISSING: ' . implode( ' | ', $miss ) : '' ) . ( $nested ? ', A FORM INSIDE A FORM' : '' ) . "\n";
 		$bad += count( $miss ) + $nested;
+		if ( strpos( $h, 'HARNESSSECRET' ) !== false ) { echo "  admin $k: THE GITHUB KEY IS IN THE PAGE\n"; $bad++; }  /* SCOPE §104 */
 		if ( $dir ) { file_put_contents( "$dir/admin-$k.html", '<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="https://example.test/wp-admin/css/common.css">' . $h ); }
 	}
 	/* the Share pack's one Save (SCOPE §74): every field through its own sanitizer, the list kept apart from the accounts */

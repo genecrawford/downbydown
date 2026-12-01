@@ -13,7 +13,8 @@ name: Build data
 # site to sync. A run with nothing new commits nothing (not even a new built_at). If nflverse is down, or a file that
 # should be there isn't (it can vanish for a moment while nflverse re-uploads it), the run stops quietly with a warning
 # and the next hour tries again; it only fails (and emails) when /data is more than two days old, or our own build
-# breaks. Overlapping runs queue (concurrency below). The site also pulls daily on its own as a fallback.
+# breaks. Overlapping runs queue (concurrency below). The site also pulls daily on its own as a fallback, and since SCOPE §104
+# the site starts this workflow itself every hour at :07 (force off), because GitHub skips most scheduled runs.
 on:
   schedule:
     - cron: "37 * * 9-12 *"
@@ -228,7 +229,9 @@ jobs:
         run: |
           # The plugin's endpoint fetches the new manifest from this repo and downloads what changed.
           # ?rest_route= works whether or not the site uses pretty permalinks. Print only the JSON line and the status.
-          curl -sS -X POST "${SITE%/}/?rest_route=/dbd/v1/sync" -H "X-DBD-Token: ${TOKEN}" -H "Accept: application/json" -o /tmp/sync.json -w "HTTP %{http_code}\n" || echo "Sync call failed; the site will pull on its own schedule."
+          # It sends the built_at it just made: if GitHub still serves the old files, the site tries again every 2 minutes (SCOPE §104).
+          BUILT=$(python3 -c "import json; print(json.load(open('data/manifest.json')).get('built_at') or '')")
+          curl -sS -X POST "${SITE%/}/?rest_route=/dbd/v1/sync" -H "X-DBD-Token: ${TOKEN}" -H "Accept: application/json" -H "Content-Type: application/json" -d "{\"built_at\":\"${BUILT}\"}" -o /tmp/sync.json -w "HTTP %{http_code}\n" || echo "Sync call failed; the site will pull on its own schedule."
           head -c 600 /tmp/sync.json; echo
 
       - name: Remember these inputs

@@ -112,6 +112,11 @@ jobs:
           PY
           DBD_HARNESS_HTML=/tmp/tk php tools/view_harness.php data player 00-0035236 > /dev/null
           grep -q 'g=takeaways">Ball hawks chart</a>' /tmp/tk/player-00-0035236.html || { echo "a corner's page should link the Ball hawks chart"; exit 1; }
+      - name: The site starts the data build (SCOPE §104)
+        run: |
+          set -e
+          php tools/view_harness.php data build
+          grep -q '"built_at\\":\\"' .github/workflows/build-data.yml || { echo "the build should send its built_at with the sync call"; exit 1; }
       - name: Share player from the toolbar (SCOPE §103)
         run: |
           set -e
