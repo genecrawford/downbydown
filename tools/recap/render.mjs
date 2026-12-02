@@ -24,7 +24,7 @@ const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 let S;
 if (process.env.SCRIPT) S = JSON.parse(fs.readFileSync(process.env.SCRIPT, 'utf8'));
 else {
-  const r = await fetch(`${SITE}/?rest_route=/dbd/v1/recap&week=${WEEK}`, { headers: { 'X-DBD-Token': TOKEN, Accept: 'application/json' } });
+  const r = await fetch(`${SITE}/?rest_route=/dbd/v1/recap&week=${WEEK}`, { method: 'POST', headers: { 'X-DBD-Token': TOKEN, Accept: 'application/json' } });
   if (!r.ok) throw new Error(`the site answered ${r.status} for the script`);
   S = await r.json();
 }
