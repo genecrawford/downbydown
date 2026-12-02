@@ -194,7 +194,7 @@ class DBD_Recap {
 		foreach ( array( 'video' => array( '.mp4', 'ftyp' ), 'thumb' => array( '.jpg', "\xFF\xD8" ), 'srt' => array( '.srt', '' ) ) as $k => $x ) {
 			$f = $files[ $k ] ?? null; if ( ! is_array( $f ) || ( $f['error'] ?? 1 ) !== 0 || ! is_uploaded_file( (string) $f['tmp_name'] ) ) { $out[ $k ] = ''; continue; }
 			if ( $k === 'thumb' && (string) file_get_contents( $f['tmp_name'], false, null, 0, 2 ) !== $x[1] ) { $out[ $k ] = ''; continue; }
-			if ( $k === 'srt' && ( (int) $f['size'] > 200000 || preg_match( '/[<>]/', (string) file_get_contents( $f['tmp_name'] ) ) ) ) { $out[ $k ] = ''; continue; }
+			if ( $k === 'srt' && ( (int) $f['size'] > 200000 || preg_match( '/[<>]/', str_replace( '-->', '', (string) file_get_contents( $f['tmp_name'] ) ) )  /* plain text: no markup, but every cue has its --> */ ) ) { $out[ $k ] = ''; continue; }
 			$name = $base . $x[0]; if ( ! @move_uploaded_file( $f['tmp_name'], $dir . '/' . $name ) ) { return 'the ' . $k . ' couldn’t be saved'; }
 			@chmod( $dir . '/' . $name, 0644 ); $out[ $k ] = $name;
 		}
