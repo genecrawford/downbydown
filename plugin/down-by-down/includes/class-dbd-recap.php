@@ -165,7 +165,8 @@ class DBD_Recap {
 	}
 
 	public static function rest() {
-		register_rest_route( 'dbd/v1', '/recap', array( 'methods' => 'GET', 'permission_callback' => array( __CLASS__, 'allowed' ), 'callback' => function ( $req ) {
+		/* POST, not GET: WP Engine overrides no-store and the CDN would cache a GET for everyone, token or not */
+		register_rest_route( 'dbd/v1', '/recap', array( 'methods' => 'POST', 'permission_callback' => array( __CLASS__, 'allowed' ), 'callback' => function ( $req ) {
 			$n = (int) $req->get_param( 'week' ); $sc = $n ? self::script( $n ) : null;
 			if ( ! $sc ) { return new WP_Error( 'dbd_recap', 'No script for that week.', array( 'status' => 404 ) ); }
 			$r = rest_ensure_response( $sc ); $r->header( 'Cache-Control', 'no-store' ); return $r;
