@@ -4,7 +4,7 @@ Tags: nfl, football, analytics, play-by-play
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 8.0
-Stable tag: 2.67.2
+Stable tag: 2.67.3
 License: GPLv2 or later
 
 How every NFL offense actually plays, drawn on the field from public play-by-play data.
@@ -30,6 +30,9 @@ build calls `POST /wp-json/dbd/v1/sync` with the token shown on Settings > Down 
 Not affiliated with the NFL or any team. No team logos are used; team marks are generated from team colors.
 
 == Changelog ==
+
+= 2.67.3 =
+* The week in 90 seconds: the captions file is kept. Its check for markup no longer mistakes the arrow on every timing line for a tag.
 
 = 2.67.2 =
 * The week in 90 seconds: the video build reads its script with a POST, so the CDN never keeps a copy of it.
