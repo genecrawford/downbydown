@@ -182,7 +182,7 @@ class DBD_Pack {
 	}
 
 	/** Each item's fixed number on the tab, so a week missing one doesn't renumber the rest (Greptile, PR #125). */
-	const NUM = array( 'swing' => 1, 'snaps' => 2, 'offense' => 3, 'targets' => 4, 'leaders' => 5, 'rush' => 6, 'keys' => 7, 'board' => 8, 'rtd' => 9, 'recs' => 10, 'sacks' => 11 );  /* Week leaders went in as 5 (SCOPE §75), pass rushers as 6 (SCOPE §79), League Leaders as 8 (SCOPE §85), the weekly boards as 9 to 11 (SCOPE §86) */
+	const NUM = array( 'swing' => 1, 'snaps' => 2, 'offense' => 3, 'targets' => 4, 'leaders' => 5, 'rush' => 6, 'keys' => 7, 'board' => 8, 'rtd' => 9, 'recs' => 10, 'sacks' => 11, 'power' => 12 );  /* Week leaders went in as 5 (SCOPE §75), pass rushers as 6 (SCOPE §79), League Leaders as 8 (SCOPE §85), the weekly boards as 9 to 11 (SCOPE §86) */
 
 	/** The cards week $n's pack draws (for the harness): the item keys that have a pack card. */
 	public static function cards( $n ) { $o = array(); foreach ( self::items( $n ) as $it ) { if ( strpos( $it['card'], 'pack-' ) === 0 ) { $o[] = $it['card']; } } return $o; }
@@ -341,7 +341,8 @@ class DBD_Pack {
 
 	/** Week $n's item for a slot ('swing' … 'rush'), or a keys side for 'keys-{game}-{team}' carrying its game's card; null when there's none (SCOPE §81). */
 	public static function find( $n, $slot ) {
-		$slot = (string) $slot; if ( $slot === 'board' || isset( DBD_Tall::WEEKLY[ $slot ] ) ) { return self::board_item( $n, $slot ); }
+		$slot = (string) $slot; if ( $slot === 'power' ) { return self::power_item( $n ); }  /* SCOPE §106 */
+		if ( $slot === 'board' || isset( DBD_Tall::WEEKLY[ $slot ] ) ) { return self::board_item( $n, $slot ); }
 		if ( DBD_PoPosts::is_slot( $slot ) ) { return DBD_PoPosts::item( $n, $slot ); }  /* a playoff post (SCOPE §89) */
 		if ( strpos( $slot, 'keys-' ) !== 0 ) { foreach ( self::items( $n ) as $it ) { if ( ( $it['k'] ?? '' ) === $slot ) { return $it; } } return null; }
 		foreach ( self::keys( $n ) as $kg ) { if ( self::started( $kg['g'] ) ) { continue; } foreach ( $kg['sides'] as $sd ) {  /* a preview is no use once the game's on (SCOPE §85) */ if ( $sd['sq'] === 'ig-week-' . (int) $n . '-' . $slot ) { $sd['card'] = $kg['card']; return $sd; } } }
@@ -371,7 +372,22 @@ class DBD_Pack {
 		'sacks' => array( 'Most Sacks by a Defense', 'most-sacks', 'The defenses with the most sacks this season, every Friday.' ),
 	);
 	/** Week $n's season boards, slot => item: Monday's rotation, then the weekly boards (SCOPE §86). */
-	public static function board_items( $n ) { $out = array(); foreach ( array_keys( self::BOARD ) as $sl ) { if ( ( $b = self::board_item( $n, $sl ) ) ) { $out[ $sl ] = $b; } } return $out; }
+	public static function board_items( $n ) { $out = array(); if ( ( $pw = self::power_item( $n ) ) ) { $out['power'] = $pw; } foreach ( array_keys( self::BOARD ) as $sl ) { if ( ( $b = self::board_item( $n, $sl ) ) ) { $out[ $sl ] = $b; } } return $out; }  /* the Power Rankings, Tuesday evening (SCOPE §106) */
+
+	/** Week $n's Power Rankings post (SCOPE §106): Tuesday at 5:00 PM, the tall graphic of all 32, the top five in the text; null without the week's ranking. */
+	public static function power_item( $n ) {
+		if ( DBD_Tall::$off || (int) $n > self::LAST_WEEK || ! class_exists( 'DBD_Power' ) ) { return null; }
+		$W = DBD_Week::file( $n ); if ( ! $W || empty( $W['complete'] ) ) { return null; }
+		$B = DBD_Power::board( $n ); if ( count( $B ) < 32 ) { return null; }
+		$top = implode( ', ', array_map( function ( $x ) { return $x['rank'] . ' ' . DBD_Power::nick( $x['t'] ); }, array_slice( $B, 0, 5 ) ) );
+		$mv = array_values( array_filter( $B, function ( $x ) { return ( $x['move'] ?? 0 ) > 0; } ) ); usort( $mv, function ( $a, $b ) { return array( -$a['move'], $a['rank'] ) <=> array( -$b['move'], $b['rank'] ); } );
+		$long = 'Down by Down Power Rankings after Week ' . (int) $n . ': ' . $top . '.' . ( $mv ? ' Biggest climb: the ' . DBD_Power::nick( $mv[0]['t'] ) . ', up ' . (int) $mv[0]['move'] . ' to ' . DBD_Grades::ordinal( (int) $mv[0]['rank'] ) . '.' : '' );
+		$short = 'Down by Down Power Rankings after Week ' . (int) $n . ': ' . $top . '.';
+		$link = DBD_Router::url( array( 'view' => 'power', 'week' => (int) $n ) ); $jpg = 'dbd-week-' . (int) $n . '-power-rankings.jpg';
+		return array( 'k' => 'power', 'h' => 'Power Rankings', 'why' => 'All 32 teams by the Down by Down formula, every Tuesday evening.', 'card' => 'page-hub', 'file' => $jpg, 'fits' => array( 'r/nfl' ),
+			'title' => $short, 'comment' => 'All 32, and how the formula works: ' . $link, 'post' => self::post( $long, $short, $link ), 'tl' => $long, 'ts' => $short, 'link' => $link,
+			'lead' => 'the ' . DBD_Power::nick( $B[0]['t'] ) . ' at No. 1', 'teams' => array_column( array_slice( $B, 0, 3 ), 't' ), 'sq' => DBD_Tall::key( $n, 'power' ), 'sqfile' => $jpg );
+	}
 
 	public static function board_item( $n, $slot = 'board' ) {
 		if ( DBD_Tall::$off || ! isset( self::BOARD[ $slot ] ) ) { return null; }

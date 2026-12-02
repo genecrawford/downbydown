@@ -13,7 +13,7 @@ class DBD_Nav {
 
 	/** Which group a view belongs to: the group's button keeps the red line while you're on one of its pages. */
 	const GROUP = array(
-		'hub' => 'week', 'season' => 'week', 'matchups' => 'week', 'game' => 'week', 'week' => 'week', 'nodata' => 'week',
+		'hub' => 'week', 'power' => 'week', 'season' => 'week', 'matchups' => 'week', 'game' => 'week', 'week' => 'week', 'nodata' => 'week',
 		'team' => 'teams', 'teamplayers' => 'teams', 'teams' => 'teams',
 		'player' => 'players', 'defender' => 'players', 'players' => 'players', 'compare' => 'players', 'leaders' => 'players', 'draft' => 'players', 'combine' => 'players',
 		'fantasy' => 'fantasy', 'myteam' => 'fantasy',
@@ -145,7 +145,7 @@ class DBD_Nav {
 		foreach ( DBD_Leaders::GROUPS as $g => $label ) { $lead[] = array( $label, $u( $g === 'fan' ? array( 'view' => 'leaders' ) : array( 'view' => 'leaders', 'g' => $g ) ) ); }
 		$team = array(); foreach ( DBD_Data::teams() as $ab => $t ) { $team[ $ab ] = $u( array( 'team' => $ab ) ); }
 		$r = array(
-			'hub' => $hub, 'standings' => $hub . '#dbd-teams', 'matchups' => $u( array( 'view' => 'matchups' ) ), 'week' => $u( array( 'view' => 'week' ) ),
+			'hub' => $hub, 'standings' => $hub . '#dbd-teams', 'matchups' => $u( array( 'view' => 'matchups' ) ), 'week' => $u( array( 'view' => 'week' ) ), 'power' => $u( array( 'view' => 'power' ) ),
 			'playoffs' => $u( array( 'view' => 'playoffs' ) ), 'po' => class_exists( 'DBD_Playoffs' ) && DBD_Playoffs::visible(), 'news' => $page( 'news' ), 'about' => $page( 'about' ),
 			'teams' => $u( array( 'view' => 'teams' ) ), 'team' => $team, 'players' => $u( array( 'view' => 'players' ) ), 'compare' => $u( array( 'compare' => 'none' ) ),
 			'draft' => $u( array( 'view' => 'draft' ) ), 'combine' => $u( array( 'view' => 'combine' ) ), 'lead' => $lead,
@@ -167,7 +167,7 @@ class DBD_Nav {
 		if ( $U['po'] ) { array_unshift( $also, array( 'Playoffs', $U['playoffs'] ) ); }  /* hidden playoffs pages are not found (Greptile, PR #167) */
 		$soc = self::follow();  /* not in Teams, whose panel is the 32 teams (Gene) */
 		$groups = array(
-			'week'    => array( 'This week', self::col( 'This week', array( array( 'The slate', $U['hub'] ), array( 'Standings', $U['standings'] ), array( 'Games by week', $U['matchups'] ), array( 'Week in review', $U['week'] ) ) )
+			'week'    => array( 'This week', self::col( 'This week', array( array( 'The slate', $U['hub'] ), array( 'Standings', $U['standings'] ), array( 'Power Rankings', $U['power'] ), array( 'Games by week', $U['matchups'] ), array( 'Week in review', $U['week'] ) ) )
 				. self::col( 'Also', $also ) . $soc ),
 			'teams'   => array( 'Teams', self::teams_grid( $U['team'] ) . '<p class="dxn-foot"><a href="' . esc_url( $U['standings'] ) . '">Standings</a><a href="' . esc_url( $U['teams'] ) . '">Play explorer</a></p>' ),
 			'players' => array( 'Players', self::col( 'Players', array( array( 'All players', $U['players'] ), array( 'Compare players', $U['compare'] ) ) )
@@ -211,7 +211,7 @@ class DBD_Nav {
 	 */
 	public static function footer( $a = array() ) {
 		$U = self::urls();
-		$week = array( array( 'The slate', $U['hub'] ), array( 'Standings', $U['standings'] ), array( 'Games by week', $U['matchups'] ), array( 'Week in review', $U['week'] ) );
+		$week = array( array( 'The slate', $U['hub'] ), array( 'Standings', $U['standings'] ), array( 'Power Rankings', $U['power'] ), array( 'Games by week', $U['matchups'] ), array( 'Week in review', $U['week'] ) );
 		if ( $U['po'] ) { $week[] = array( 'Playoffs', $U['playoffs'] ); }
 		$week[] = array( 'News', $U['news'] );
 		$h = '';

@@ -370,6 +370,8 @@ class DBD_Post {
 			$p = $W['players'][ $pos ][0] ?? null; if ( ! $p ) { continue; }
 			$pw .= $row( $p, esc_html( (string) ( $p['x'] ?? '' ) ) . '<span>' . ( $p['e'] < 0 ? '−' : '+' ) . number_format( abs( (float) $p['e'] ), 1 ) . ' EPA</span>' );
 		}
+		/* the Power Rankings (SCOPE §106): the top five, the biggest climb and drop */
+		if ( class_exists( 'DBD_Power' ) ) { $h .= DBD_Power::post_section( $n, function ( $t ) { return self::logo( $t, 30 ); }, function ( $a ) { return self::u( $a ); } ); }
 		if ( $pw !== '' ) { $h .= '<h2>Players of the week</h2><p>The top quarterback, back, receiver and tight end by expected points added.</p><table class="pl">' . $pw . '</table>'; }
 		$fx = (array) ( $W['fx']['half'] ?? array() ); usort( $fx, function ( $x, $y ) { return ( $y['f'][1] ?? 0 ) <=> ( $x['f'][1] ?? 0 ); } );
 		$fr = ''; foreach ( array_slice( $fx, 0, 5 ) as $p ) { $fr .= $row( $p, '<b>' . number_format( (float) ( $p['f'][1] ?? 0 ), 1 ) . '</b> half PPR' ); }

@@ -4,7 +4,7 @@ Tags: nfl, football, analytics, play-by-play
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 8.0
-Stable tag: 2.63.0
+Stable tag: 2.64.0
 License: GPLv2 or later
 
 How every NFL offense actually plays, drawn on the field from public play-by-play data.
@@ -30,6 +30,11 @@ build calls `POST /wp-json/dbd/v1/sync` with the token shown on Settings > Down 
 Not affiliated with the NFL or any team. No team logos are used; team marks are generated from team colors.
 
 == Changelog ==
+
+= 2.64.0 =
+* Down by Down Power Rankings (SCOPE §106): all 32 teams by one formula (efficiency play by play, adjusted for opponents, recent games counting more, plus up to 10 points for the record), at /power-rankings/ with each earlier week at /power-rankings/week/N/ and a plain explanation of the formula.
+* A week's ranking goes up with its weekly post (Tuesday 8:00 AM Eastern) and is frozen from then on. The data build writes rankings.json.
+* The weekly post and Tuesday email carry the top five and the biggest climb and drop; team pages say where the team ranks; the Share pack posts the Power Rankings graphic every Tuesday at 5:00 PM; Share rankings is in the toolbar on the page. Power Rankings is in the This week menu and the footer.
 
 = 2.63.0 =
 * Share team and Share standings (SCOPE §105): the toolbar's Share item now also appears on team pages and the playoffs page, for admins only.

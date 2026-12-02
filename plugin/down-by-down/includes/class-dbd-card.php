@@ -142,7 +142,7 @@ class DBD_Card {
 
 	/** Card keys: a player id, team-MIN, game-2026_08_MIN_DET, page-hub / page-week-8 / page-leaders … */
 	public static function valid( $key ) {
-		return (bool) preg_match( '/^(\d{2}-\d{7}|team-[A-Z]{2,3}|game-\d{4}_\d{2}_[A-Z]{2,3}_[A-Z]{2,3}|page-(hub|season|matchups|teams|players|leaders|myteam|week-\d{1,2}|fantasy-\d{1,2}|draft-\d{4}|combine-\d{4})|pack-week-\d{1,2}-(snaps|targets|offense|leaders|rush)|ig-week-\d{1,2}-(swing|snaps|offense|targets|leaders|rush|keys-\d{4}_\d{2}_[A-Z]{2,3}_[A-Z]{2,3}-[A-Z]{2,3})|tall-week-\d{1,2}-(black|paper)-(' . DBD_Tall::SLOTS . ')|share-(\d{2}-\d{7}-[a-z]{2,6}|team-[A-Z]{2,3}-(off|def)-[a-z_]{2,8}|po-(picture|afc|nfc|div-(afc|nfc)-(east|north|south|west)))-(black|paper))$/', (string) $key );  /* share-: a player's, a team's or the standings' Share graphic (SCOPE §103, §105) */
+		return (bool) preg_match( '/^(\d{2}-\d{7}|team-[A-Z]{2,3}|game-\d{4}_\d{2}_[A-Z]{2,3}_[A-Z]{2,3}|page-(hub|season|matchups|teams|players|leaders|myteam|week-\d{1,2}|fantasy-\d{1,2}|draft-\d{4}|combine-\d{4})|pack-week-\d{1,2}-(snaps|targets|offense|leaders|rush)|ig-week-\d{1,2}-(swing|snaps|offense|targets|leaders|rush|keys-\d{4}_\d{2}_[A-Z]{2,3}_[A-Z]{2,3}-[A-Z]{2,3})|tall-week-\d{1,2}-(black|paper)-(' . DBD_Tall::SLOTS . ')|share-(\d{2}-\d{7}-[a-z]{2,6}|team-[A-Z]{2,3}-(off|def)-[a-z_]{2,8}|po-(picture|afc|nfc|div-(afc|nfc)-(east|north|south|west))|pw-\d{1,2}-all)-(black|paper))$/', (string) $key );  /* share-: a player's, a team's or the standings' Share graphic (SCOPE §103, §105) */
 	}
 
 	/** The card a route shares: the player's, the team's, the game's, the first compared player's, or the page card. */

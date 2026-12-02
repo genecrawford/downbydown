@@ -116,6 +116,7 @@ class DBD_Router {
 			case 'game': $args = array( 'view' => 'matchups', 'week' => (int) $r['game']['week'] ); break;
 			case 'week': case 'matchups': if ( ! empty( $args['week'] ) && ! in_array( (int) $args['week'], $r['view'] === 'week' ? DBD_Week::weeks() : DBD_Data::weeks(), true ) ) { unset( $args['week'] ); } break;
 			case 'fantasy': if ( ! empty( $args['week'] ) && ! in_array( (int) $args['week'], DBD_FanWeek::weeks(), true ) ) { unset( $args['week'] ); } break;
+			case 'power': if ( ! empty( $args['week'] ) && ! in_array( (int) $args['week'], DBD_Power::weeks(), true ) ) { unset( $args['week'] ); } break;
 			case 'myteam': case 'notfound': case 'nodata': $args = array(); break;
 		}
 		$u = self::url( $args );
@@ -209,6 +210,9 @@ class DBD_Router {
 			$r['view'] = 'week'; $ok = DBD_Week::weeks();
 			$r['week'] = ( $week && in_array( $week, $ok, true ) ) ? $week : DBD_Week::default_week();
 			if ( ! $r['week'] ) { $r['week'] = DBD_Data::current_week(); }
+		} elseif ( $view === 'power' ) {  /* the Power Rankings (SCOPE §106): a published week, the newest by default; an unpublished or missing week is not found */
+			$r['view'] = 'power'; $ok = DBD_Power::weeks(); $r['week'] = $week ?: (int) DBD_Power::latest();
+			if ( $week && ! in_array( $week, $ok, true ) ) { $r['view'] = 'notfound'; }
 		} elseif ( $view === 'fantasy' ) {  /* the weekly fantasy page (SCOPE §78): a week with a file, the newest by default; a week without one is not found */
 			$r['view'] = 'fantasy'; $ok = DBD_FanWeek::weeks();
 			if ( $week ) { $r['week'] = $week; if ( ! in_array( $week, $ok, true ) ) { $r['view'] = 'notfound'; } } else { $r['week'] = DBD_FanWeek::default_week(); }
@@ -294,6 +298,7 @@ class DBD_Router {
 		if ( $r['view'] === 'week' ) { $args = array( 'view' => 'week', 'week' => $r['week'] ); }
 		if ( $r['view'] === 'playoffs' ) { $args = array( 'view' => 'playoffs' ); if ( ! empty( $r['pgame'] ) ) { $args['pg'] = $r['pgame']; } }
 		if ( $r['view'] === 'fantasy' ) { $args = array( 'view' => 'fantasy' ); if ( $r['week'] ) { $args['week'] = $r['week']; } }
+		if ( $r['view'] === 'power' ) { $args = array( 'view' => 'power' ); if ( $r['week'] && $r['week'] !== (int) DBD_Power::latest() ) { $args['week'] = $r['week']; } }  /* the newest week's address is /power-rankings/ */
 		if ( $r['view'] === 'draft' || $r['view'] === 'combine' ) { $args = array( 'view' => $r['view'], 'y' => $r['y'] ); }
 		if ( $r['view'] === 'leaders' ) { $args = array( 'view' => 'leaders' ); if ( $r['lboard'] !== '' ) { $args['b'] = $r['lboard']; } elseif ( $r['lgroup'] !== 'fan' ) { $args['g'] = $r['lgroup']; } }
 		if ( $r['view'] === 'player' || $r['view'] === 'defender' ) { $args = array( 'player' => $r['player']['id'] ); }
@@ -324,6 +329,9 @@ class DBD_Router {
 		switch ( $r['view'] ?? 'hub' ) {
 			case 'playoffs':
 				return DBD_Playoffs::seo( $r );
+			case 'power':  /* SCOPE §106 */
+				return $r['week'] ? array( "NFL Power Rankings $season, Week {$r['week']}: Down by Down", 'All 32 NFL teams ranked by one formula after Week ' . (int) $r['week'] . ': efficiency play by play, adjusted for opponents, recent games counting more, plus a team\'s record. Updated every Tuesday.' )
+					: array( "NFL Power Rankings $season: Down by Down", 'All 32 NFL teams ranked by one formula, updated every Tuesday after the week\'s games.' );
 			case 'season':
 				$sb = DBD_Season::super_bowl(); $T = DBD_Data::teams(); $w = $sb ? ( $sb['home_score'] > $sb['away_score'] ? $sb['home'] : $sb['away'] ) : null;
 				return array( "$season NFL season recap: playoffs, standings, leaders", "How the $season NFL season ended" . ( $w ? ': the ' . ( $T[ $w ]['name'] ?? $w ) . ' won the Super Bowl' : '' ) . '. The playoffs, final standings, who led, and every team, player and week, kept as it finished.' );

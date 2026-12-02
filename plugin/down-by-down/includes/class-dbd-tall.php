@@ -35,7 +35,7 @@ class DBD_Tall {
 	public static $from = array( 2026 => 11 );
 	/** The harness's older posting tests set this: no graphics, no League Leaders, no kickoff guard, so they keep covering the text-and-card fallback. */
 	public static $off = false;
-	const SLOTS = 'swing|snaps|offense|targets|leaders|rush|board|rtd|recs|sacks|pset|pprev|pres|proad|plead|keys-\d{4}_\d{2}_[A-Z]{2,3}_[A-Z]{2,3}-[A-Z]{2,3}';
+	const SLOTS = 'power|swing|snaps|offense|targets|leaders|rush|board|rtd|recs|sacks|pset|pprev|pres|proad|plead|keys-\d{4}_\d{2}_[A-Z]{2,3}_[A-Z]{2,3}-[A-Z]{2,3}';
 
 	public static function init() { add_action( 'admin_post_dbd_pack_look', array( __CLASS__, 'look_action' ) ); }
 
@@ -191,6 +191,7 @@ class DBD_Tall {
 				$s = self::board_spec( $n, $slot ); if ( ! $s ) { return null; }
 				return self::board( new DBD_Tall_Canvas( $look, $fetch ), $slot === 'sacks' ? array( 'MOST SACKS', 'BY A DEFENSE' ) : array( 'LEAGUE LEADERS', $s['stat'][1] ), 'THROUGH WEEK ' . $n, $s['rows'], $s['stat'][2] );
 			case 'rush':    return self::draw_rush( $n, $look, $fetch );
+			case 'power':   return self::draw_power( new DBD_Tall_Canvas( $look, $fetch ), $n );  /* SCOPE §106 */
 			case 'leaders': $s = DBD_Pack::spec_leaders( $n ); return $s ? self::draw_leaders( new DBD_Tall_Canvas( $look, $fetch ), $s, $n ) : null;
 			case 'offense': $s = DBD_Pack::spec_offense( $n ); return $s ? self::draw_offense( new DBD_Tall_Canvas( $look, $fetch ), $s, $n ) : null;
 			case 'swing':   return self::draw_swing( $W, $n, $look, $fetch );
@@ -318,6 +319,25 @@ class DBD_Tall {
 			$c->rect( $bx + 6, $cb - $hh, $bw - 12, $hh, $last ? $c->t['red'] : ( $c->th === 'black' ? $c->t['line'] : '#cfcabd' ) );
 			$tx = (string) (int) round( (float) $x ); $c->text( $bx + $bw / 2 - $c->w( $tx, 'b', $lab ) / 2, $cb - $hh - 8, $tx, 'b', $lab, $last ? $c->t['ink'] : $c->t['mut'] );
 		}
+		$c->foot(); return $c->done();
+	}
+
+	/** The Power Rankings graphic for the Share rankings panel (SCOPE §106). */
+	public static function power_image( $n, $look, $fetch ) { return isset( self::TH[ $look ] ) ? self::draw_power( new DBD_Tall_Canvas( $look, $fetch ), (int) $n ) : null; }
+	/** The Power Rankings (SCOPE §106): all 32 in two columns, the rating and the move since last week. */
+	private static function draw_power( $c, $n ) {
+		if ( ! $c->ok ) { return null; } $B = DBD_Power::board( $n ); if ( count( $B ) < 32 ) { return null; }
+		$W = self::W; $y = $c->title( array( 'POWER RANKINGS' ), 'WEEK ' . (int) $n . ' · BY THE DOWN BY DOWN FORMULA' ) + 26; $cw = ( $W - 112 - 32 ) / 2; $rh = 60;
+		foreach ( array_slice( $B, 0, 32 ) as $i => $x ) {
+			$col = intdiv( $i, 16 ); $j = $i % 16; $xx = 56 + $col * ( $cw + 32 ); $yy = $y + $j * $rh;
+			if ( $j % 2 === 0 ) { $c->rect( $xx, $yy, $cw, $rh - 4, $c->t['row'] ); }
+			$c->text( $xx + 44, $yy + 40, (string) ( $i + 1 ), 'b', 32, $i < 5 ? $c->t['red'] : $c->t['ink'], true );
+			$c->tile( $x['t'], $xx + 58, $yy + 7, 42, 42 ); $c->text( $xx + 114, $yy + 40, DBD_Power::nick( $x['t'] ), 'p', $c->fit( DBD_Power::nick( $x['t'] ), 'p', 26, $cw - 230 ), $c->t['ink'] );
+			$m = $x['move']; $mt = $m === null || $m === 0 ? '–' : ( $m > 0 ? '+' . $m : '−' . ( -$m ) );
+			$c->text( $xx + $cw - 92, $yy + 40, DBD_Power::rating( $x['rating'] ), 's', 24, $c->t['mut'], true );
+			$c->text( $xx + $cw - 14, $yy + 40, $mt, 'b', 26, ( $m ?? 0 ) > 0 ? $c->t['ink'] : $c->t['mut'], true );
+		}
+		$c->text( 56, $y + 16 * $rh + 40, 'Rating: points per 100 plays better than average, plus up to 10 for the record. The move is since Week ' . ( (int) $n - 1 ) . '.', 'p', 20, $c->t['mut'] );
 		$c->foot(); return $c->done();
 	}
 

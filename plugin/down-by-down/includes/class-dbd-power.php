@@ -1,0 +1,125 @@
+<?php
+/**
+ * Down by Down Power Rankings (SCOPE §106). A pure formula, worked out by tools/build_rankings.py into rankings.json, one ranking per
+ * finished week; this class shows it. A week's ranking goes up with that week's weekly post (the Tuesday after its last game, 8:00 AM
+ * Eastern) and the build freezes it then, so the moves are against what people saw the week before.
+ *   - The page, /power-rankings/ (the newest published week) and /power-rankings/week/N/: 1–32 with the move, record, rating, the
+ *     offense and defense EPA ranks through that week, and the last game, then "How the rankings work".
+ *   - The weekly post's Power Rankings section, the team page's header line, the Share pack's Tuesday 5:00 PM post and Share rankings.
+ */
+if ( ! defined( 'ABSPATH' ) ) { exit; }
+
+class DBD_Power {
+	/** rankings.json's row: team, rating, efficiency, wins, losses, ties, offense rank, defense rank, last opponent, points for, against. */
+	const COLS = array( 't', 'rating', 'eff', 'w', 'l', 'ties', 'off', 'def', 'opp', 'pf', 'pa' );
+	const LAST_WEEK = 18;
+	/** The harness sets the clock. */
+	public static $now = null;
+
+	public static function file() {
+		$f = DBD_Data::get( 'rankings.json' );
+		return is_array( $f ) && (int) ( $f['season'] ?? 0 ) === (int) DBD_Data::season() && ! empty( $f['weeks'] ) && is_array( $f['weeks'] ) ? $f : null;
+	}
+	/** When week $n's ranking goes up: the build's time, or the weekly post's. */
+	public static function pub( $n ) { $f = self::file(); $p = (int) ( $f['weeks'][ (string) (int) $n ]['pub'] ?? 0 ); return $p ?: (int) DBD_Post::tuesday( (int) $n ); }
+	/** The published weeks, oldest first: every week once a season is archived. */
+	public static function weeks() {
+		$f = self::file(); if ( ! $f ) { return array(); } $now = (int) ( self::$now ?? time() ); $o = array();
+		foreach ( array_keys( $f['weeks'] ) as $k ) { $n = (int) $k; if ( $n >= 1 && $n <= self::LAST_WEEK && ( DBD_Data::archived() || self::pub( $n ) <= $now ) ) { $o[] = $n; } }
+		sort( $o ); return $o;
+	}
+	public static function latest() { $w = self::weeks(); return $w ? (int) max( $w ) : 0; }
+	public static function url( $n = 0 ) { return DBD_Router::url( $n && $n !== self::latest() ? array( 'view' => 'power', 'week' => (int) $n ) : array( 'view' => 'power' ) ); }
+
+	/** Week $n's ranking: array( rank, t, rating, eff, w, l, ties, off, def, opp, pf, pa, move ), move against the week before or null. */
+	public static function board( $n ) {
+		$f = self::file(); $rows = (array) ( $f['weeks'][ (string) (int) $n ]['rows'] ?? array() ); if ( ! $rows ) { return array(); }
+		$prev = array(); foreach ( (array) ( $f['weeks'][ (string) ( (int) $n - 1 ) ]['rows'] ?? array() ) as $i => $r ) { $prev[ (string) $r[0] ] = $i + 1; }
+		$o = array();
+		foreach ( $rows as $i => $r ) {
+			if ( ! is_array( $r ) || count( $r ) < count( self::COLS ) ) { continue; }
+			$x = array_combine( self::COLS, array_slice( $r, 0, count( self::COLS ) ) ); $x['rank'] = $i + 1;
+			$x['move'] = isset( $prev[ $x['t'] ] ) ? $prev[ $x['t'] ] - ( $i + 1 ) : null; $o[] = $x;
+		}
+		return $o;
+	}
+	/** A team's place in the newest published ranking, or 0. */
+	public static function place( $t ) { foreach ( self::board( self::latest() ) as $x ) { if ( $x['t'] === $t ) { return (int) $x['rank']; } } return 0; }
+
+	public static function nick( $t ) { return (string) ( DBD_Data::team( $t )['nick'] ?? $t ); }
+	public static function rec( $x ) { return (int) $x['w'] . '-' . (int) $x['l'] . ( (int) $x['ties'] ? '-' . (int) $x['ties'] : '' ); }
+	public static function rating( $v ) { $v = (float) $v; return ( $v > 0 ? '+' : ( $v < 0 ? '−' : '' ) ) . number_format( abs( $v ), 1 ); }
+	/** "Beat the Buccaneers 38–20", "Lost to the Bills 13–10", "Bye in Week 12". */
+	public static function last( $x, $n ) {
+		if ( (string) $x['opp'] === '' ) { return 'Bye in Week ' . (int) $n; }
+		$pf = (int) $x['pf']; $pa = (int) $x['pa']; $o = self::nick( $x['opp'] );
+		if ( $pf > $pa ) { return 'Beat the ' . $o . ' ' . $pf . '–' . $pa; }
+		if ( $pf < $pa ) { return 'Lost to the ' . $o . ' ' . $pa . '–' . $pf; }
+		return 'Tied the ' . $o . ' ' . $pf . '–' . $pa;
+	}
+	private static function when( $t, $f ) { return function_exists( 'wp_date' ) ? wp_date( $f, (int) $t, new DateTimeZone( 'America/New_York' ) ) : gmdate( $f, (int) $t ); }
+
+	/** The page. */
+	public static function page( $n ) {
+		$kick = (int) DBD_Data::season() . ' season';
+		if ( ! $n ) {
+			return '<div class="dbd-ttitle"><div class="t-stagger"><p class="dbd-kicker t-stagger-line t-stagger-line--1">' . esc_html( $kick ) . '</p><h1 class="t-stagger-line t-stagger-line--2"><span>Power Rankings</span></h1></div></div>'
+				. '<section class="dbd-panel"><div class="dbd-empty"><h2>The first rankings aren’t out yet</h2><p>They come out the Tuesday after Week 1’s games, with the weekly post, and every Tuesday after that.</p></div></section>' . self::how();
+		}
+		$B = self::board( $n ); $weeks = array_reverse( self::weeks() );
+		$opts = ''; foreach ( $weeks as $w ) { $opts .= '<option value="' . esc_url( self::url( $w ) ) . '"' . ( $w === (int) $n ? ' selected' : '' ) . '>Week ' . (int) $w . '</option>'; }
+		$next = (int) $n === self::latest() && (int) $n < self::LAST_WEEK && DBD_Data::week_games( (int) $n + 1 ) ? self::pub( (int) $n + 1 ) : 0;
+		$h = '<div class="dbd-ttitle pr-title"><div class="t-stagger"><p class="dbd-kicker t-stagger-line t-stagger-line--1">Week ' . (int) $n . '</p><h1 class="t-stagger-line t-stagger-line--2">Down by Down Power Rankings</h1>'
+			. '<p class="dbd-sub t-stagger-line t-stagger-line--3">All 32 teams by one formula: how well they play, snap by snap, against the teams they’ve played, with recent games counting more and a little for winning. No opinions. Updated every Tuesday morning.</p></div></div>'
+			. '<div class="pr-bar"><label>Week <select onchange="if(this.value)location.href=this.value">' . $opts . '</select></label><span class="pr-when">Published ' . esc_html( self::when( self::pub( $n ), 'l, F j, g:i A' ) ) . ' ET'
+			. ( $next ? ' · Next update ' . esc_html( self::when( $next, 'l, F j' ) ) : '' ) . '</span></div>';
+		$rows = '';
+		foreach ( $B as $x ) {
+			$m = $x['move']; $mv = $m === null ? '<span class="pr-mv eq" title="New this week">–</span>' : ( $m > 0 ? '<span class="pr-mv up" title="Up ' . $m . ' since Week ' . ( $n - 1 ) . '">▲' . $m . '</span>' : ( $m < 0 ? '<span class="pr-mv dn" title="Down ' . ( -$m ) . ' since Week ' . ( $n - 1 ) . '">▼' . ( -$m ) . '</span>' : '<span class="pr-mv eq" title="Same as Week ' . ( $n - 1 ) . '">–</span>' ) );
+			$T = DBD_Data::team( $x['t'] ); $last = self::last( $x, $n ); $or = DBD_Grades::ordinal( (int) $x['off'] ); $dr = DBD_Grades::ordinal( (int) $x['def'] );
+			$rows .= '<tr' . ( $x['rank'] <= 5 ? ' class="top"' : '' ) . '><td class="pr-rk">' . (int) $x['rank'] . '</td><td class="pr-mvc">' . $mv . '</td>'
+				. '<td><div class="pr-tm">' . DBD_Marks::tile( $x['t'], 28 ) . '<span><a href="' . esc_url( DBD_Router::url( array( 'team' => $x['t'] ) ) ) . '">' . esc_html( (string) ( $T['name'] ?? $x['t'] ) ) . '</a>'
+				. '<small class="pr-sm">' . esc_html( $last . ' · Offense ' . $or . ' · Defense ' . $dr ) . '</small></span></div></td>'
+				. '<td class="pr-n">' . esc_html( self::rec( $x ) ) . '</td><td class="pr-n pr-rt">' . esc_html( self::rating( $x['rating'] ) ) . '</td><td class="pr-n pr-wide">' . esc_html( $or ) . '</td><td class="pr-n pr-wide">' . esc_html( $dr ) . '</td><td class="pr-lg pr-wide">' . esc_html( $last ) . '</td></tr>';
+		}
+		$h .= '<section class="dbd-panel pr-panel"><div class="dbd-tw"><table class="pr-t"><thead><tr><th class="pr-n">#</th><th><span class="screen-reader-text">Move</span></th><th>Team</th><th class="pr-n">Record</th><th class="pr-n">Rating</th><th class="pr-n pr-wide">Offense</th><th class="pr-n pr-wide">Defense</th><th class="pr-wide">Last game</th></tr></thead><tbody>' . $rows . '</tbody></table></div></section>';
+		return $h . self::how();
+	}
+
+	/** How the rankings work, in plain words: the formula, step by step. */
+	public static function how() {
+		return '<section class="dbd-panel pr-how" id="how"><h2>How the rankings work</h2><ol>'
+			. '<li><b>Every play is scored.</b> EPA, expected points added, measures how much each play changed a team’s chance to score. A 12-yard gain on 3rd and 10 is worth more than the same 12 yards on 1st and 10.</li>'
+			. '<li><b>Every game gets one number:</b> the offense’s EPA a play minus the EPA a play its defense allowed.</li>'
+			. '<li><b>Who you played matters.</b> Each game counts for more against a good team and less against a bad one, using the opponent’s own rating.</li>'
+			. '<li><b>Recent games count more.</b> Each week older counts 8% less, so a game two months ago counts about half as much as last week’s.</li>'
+			. '<li><b>Winning still counts.</b> A team’s record adds up to 10 points if it’s unbeaten and takes away up to 10 if it hasn’t won.</li>'
+			. '</ol><p>The rating is how many points better than an average team a club plays every 100 snaps, plus its record’s points. A tie goes to the better record. Nobody moves a team by hand: the same formula runs every week, and once a week’s rankings are published they don’t change.</p></section>';
+	}
+
+	/* ------------------------------------------------------------------ elsewhere: the weekly post, the team page */
+
+	/** The weekly post's section for week $n: the top five, the biggest climb and drop, the link. '' when week $n has no ranking. */
+	public static function post_section( $n, $logo, $u ) {
+		$B = self::board( $n ); if ( count( $B ) < 5 ) { return ''; }
+		$rows = '';
+		foreach ( array_slice( $B, 0, 5 ) as $x ) {
+			$m = $x['move']; $mv = $m ? ( $m > 0 ? ' · up ' . $m : ' · down ' . ( -$m ) ) : '';
+			$rows .= '<tr><td class="ph">' . $logo( $x['t'] ) . '</td><td><a href="' . $u( array( 'team' => $x['t'] ) ) . '"><b>' . (int) $x['rank'] . '. ' . esc_html( self::nick( $x['t'] ) ) . '</b></a><small>' . esc_html( self::rec( $x ) . $mv ) . '</small></td><td class="ln"><b>' . esc_html( self::rating( $x['rating'] ) ) . '</b></td></tr>';
+		}
+		$mv = array_values( array_filter( $B, function ( $x ) { return $x['move'] !== null && $x['move'] !== 0; } ) ); $line = '';
+		if ( $mv ) {
+			usort( $mv, function ( $a, $b ) { return array( -$a['move'], $a['rank'] ) <=> array( -$b['move'], $b['rank'] ); } ); $up = $mv[0];
+			usort( $mv, function ( $a, $b ) { return array( $a['move'], $a['rank'] ) <=> array( $b['move'], $b['rank'] ); } ); $dn = $mv[0];
+			$bits = array();
+			if ( $up['move'] > 0 ) { $bits[] = 'Biggest climb: the <b>' . esc_html( self::nick( $up['t'] ) ) . '</b>, up ' . (int) $up['move'] . ' to ' . DBD_Grades::ordinal( (int) $up['rank'] ) . '.'; }
+			if ( $dn['move'] < 0 ) { $bits[] = 'Biggest drop: the <b>' . esc_html( self::nick( $dn['t'] ) ) . '</b>, down ' . (int) ( -$dn['move'] ) . ' to ' . DBD_Grades::ordinal( (int) $dn['rank'] ) . '.'; }
+			$line = $bits ? '<p>' . implode( ' ', $bits ) . '</p>' : '';
+		}
+		return '<h2>Power Rankings</h2><p>The top five after Week ' . (int) $n . ', by the Down by Down formula.</p><table class="pl">' . $rows . '</table>' . $line
+			. '<p><a href="' . esc_url( DBD_Router::url( array( 'view' => 'power', 'week' => (int) $n ) ) ) . '">All 32, and how the rankings work</a></p>';
+	}
+
+	/** The team page's header line: "#13 in the Power Rankings", linked; '' before the first ranking. */
+	public static function team_line( $t ) { $p = self::place( $t ); return $p ? '<a class="pr-place" href="' . esc_url( self::url() ) . '">#' . $p . ' in the Power Rankings</a>' : ''; }
+}

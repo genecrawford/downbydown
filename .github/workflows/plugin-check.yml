@@ -112,6 +112,15 @@ jobs:
           PY
           DBD_HARNESS_HTML=/tmp/tk php tools/view_harness.php data player 00-0035236 > /dev/null
           grep -q 'g=takeaways">Ball hawks chart</a>' /tmp/tk/player-00-0035236.html || { echo "a corner's page should link the Ball hawks chart"; exit 1; }
+      - name: Power Rankings (SCOPE §106)
+        run: |
+          set -e
+          python3 tools/test_rankings.py data
+          rm -rf /tmp/pr && mkdir -p /tmp/pr && cp -r data /tmp/pr/data && python3 tools/build_rankings.py /tmp/pr/data
+          DBD_HARNESS_HTML=/tmp/pr/out php tools/view_harness.php /tmp/pr/data power
+          DBD_HARNESS_PRETTY=1 php tools/view_harness.php /tmp/pr/data path "power-rankings/" | grep -q 'route power' || { echo "/power-rankings/ should route"; exit 1; }
+          DBD_HARNESS_PRETTY=1 php tools/view_harness.php /tmp/pr/data sitemap | grep -q '/power-rankings/' || { echo "the sitemap should list the Power Rankings"; exit 1; }
+          DBD_HARNESS_HTML=/tmp/pr/out php tools/view_harness.php /tmp/pr/data block nav > /dev/null && grep -q '>Power Rankings</a>' /tmp/pr/out/block-nav.html || { echo "the This week menu should link the Power Rankings"; exit 1; }
       - name: The site starts the data build (SCOPE §104)
         run: |
           set -e

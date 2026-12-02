@@ -148,6 +148,7 @@ class DBD_Share {
 			case 'player': case 'defender': return self::subject( $r['player']['id'] ?? '' );
 			case 'team': return self::team_subject( (string) ( $r['team'] ?? '' ) );
 			case 'playoffs': return self::po_subject();
+			case 'power': return self::pw_subject( (int) ( $r['week'] ?? 0 ) );  /* SCOPE §106 */
 		}
 		return null;
 	}
@@ -156,6 +157,7 @@ class DBD_Share {
 		$id = (string) $id;
 		if ( strpos( $id, 'team-' ) === 0 ) { return self::team_subject( substr( $id, 5 ) ); }
 		if ( $id === 'po' ) { return self::po_subject(); }
+		if ( preg_match( '/^pw-(\d{1,2})$/', $id, $m ) ) { return self::pw_subject( (int) $m[1] ); }
 		return self::subject( $id );
 	}
 
@@ -230,6 +232,8 @@ class DBD_Share {
 		$t = strtoupper( (string) $t ); $T = DBD_Data::team( $t ); if ( ! $T || ! preg_match( '/^[A-Z]{2,3}$/', $t ) ) { return null; }
 		return array( 'kind' => 'team', 'id' => 'team-' . $t, 'team' => $t, 'name' => 'the ' . (string) ( $T['nick'] ?? $t ), 'nick' => (string) ( $T['nick'] ?? $t ) );
 	}
+	/** A published week of the Power Rankings (SCOPE §106): one graphic, the Tuesday post's. */
+	public static function pw_subject( $n ) { return $n && class_exists( 'DBD_Power' ) && in_array( (int) $n, DBD_Power::weeks(), true ) && count( DBD_Power::board( $n ) ) >= 32 ? array( 'kind' => 'pw', 'id' => 'pw-' . (int) $n, 'week' => (int) $n, 'name' => 'the Power Rankings' ) : null; }
 	public static function po_subject() { return DBD_Data::standings() ? array( 'kind' => 'po', 'id' => 'po', 'name' => 'the standings' ) : null; }
 
 	/** A team's ranked measures, best first: array( k (side-measure), side, m, lab, v, lg, r ). */
@@ -286,6 +290,7 @@ class DBD_Share {
 	public static function items( $s ) {
 		if ( ! $s ) { return array(); }
 		if ( $s['kind'] === 'po' ) { return self::po_items(); }
+		if ( $s['kind'] === 'pw' ) { $it = DBD_Pack::power_item( $s['week'] ); return $it ? array( array( 'k' => 'all', 'lab' => 'Power Rankings', 'rank' => 'Week ' . (int) $s['week'], 'text' => $it['tl'], 'file' => 'dbd-power-rankings-week-' . (int) $s['week'] . '.jpg', 'row' => 0 ) ) : array(); }
 		if ( $s['kind'] === 'team' ) {
 			$nk = strtolower( preg_replace( '/[^A-Za-z0-9]+/', '-', $s['nick'] ) );
 			return array_map( function ( $x ) use ( $s, $nk ) { return array( 'k' => $x['k'], 'lab' => $x['lab'], 'rank' => $x['rank'], 'text' => self::team_text( $s['team'], $x ), 'file' => 'dbd-' . $nk . '-' . $x['side'] . '-' . str_replace( '_', '-', $x['m'] ) . '.jpg', 'row' => 0 ); }, self::team_stats( $s['team'] ) );
@@ -298,6 +303,7 @@ class DBD_Share {
 	public static function page_link( $s ) {
 		if ( $s['kind'] === 'team' ) { return DBD_Router::url( array( 'team' => $s['team'] ) ); }
 		if ( $s['kind'] === 'po' ) { return DBD_Router::url( array( 'view' => 'playoffs' ) ); }
+		if ( $s['kind'] === 'pw' ) { return DBD_Router::url( array( 'view' => 'power', 'week' => (int) $s['week'] ) ); }
 		return self::link( $s );
 	}
 
@@ -307,7 +313,7 @@ class DBD_Share {
 	public static function look() { return DBD_Tall::look( (int) DBD_Data::through_week() ); }
 	/** A graphic's card key: share-{player id | team-MIN | po}-{item}-{look}. */
 	public static function key( $id, $k, $look = null ) { return 'share-' . $id . '-' . $k . '-' . ( $look ?? self::look() ); }
-	public static function parse( $key ) { return preg_match( '/^share-(\d{2}-\d{7}|team-[A-Z]{2,3}|po)-([a-z0-9_-]{2,24})-(black|paper)$/', (string) $key, $m ) ? array( $m[1], $m[2], $m[3] ) : null; }
+	public static function parse( $key ) { return preg_match( '/^share-(\d{2}-\d{7}|team-[A-Z]{2,3}|po|pw-\d{1,2})-([a-z0-9_-]{2,24})-(black|paper)$/', (string) $key, $m ) ? array( $m[1], $m[2], $m[3] ) : null; }
 	/** The graphic's address. It carries the data stamp, so a browser that kept last week's graphic (served with a day's cache) asks again (Greptile, PR #179). */
 	public static function img_url( $id, $k ) { return add_query_arg( array( 'v' => substr( md5( DBD_Card::stamp() . ( DBD_Data::logos() ? '-l' : '' ) ), 0, 8 ) ), DBD_Card::jpg_url( self::key( $id, $k ) ) ); }
 
@@ -317,6 +323,7 @@ class DBD_Share {
 		$s = self::of( $id ); if ( ! $s ) { return null; }
 		if ( $s['kind'] === 'team' ) { return self::draw_team( $s, $k, $look, $fetch ); }
 		if ( $s['kind'] === 'po' ) { return self::item( $s, $k ) ? self::draw_po( $k, $look, $fetch ) : null; }
+		if ( $s['kind'] === 'pw' ) { return $k === 'all' ? DBD_Tall::power_image( $s['week'], $look, $fetch ) : null; }
 		$all = self::stats( $s ); $st = null; $rest = array();
 		foreach ( $all as $x ) { if ( $x['k'] === $k && ! $st ) { $st = $x; } else { $rest[] = $x; } }
 		if ( ! $st ) { return null; }
@@ -437,7 +444,7 @@ class DBD_Share {
 
 	/* ------------------------------------------------------------------ the toolbar item and the panel */
 
-	const BAR = array( 'p' => 'Share player', 'team' => 'Share team', 'po' => 'Share standings' );
+	const BAR = array( 'p' => 'Share player', 'team' => 'Share team', 'po' => 'Share standings', 'pw' => 'Share rankings' );
 
 	/** The toolbar item, for an admin on a page with something to share. */
 	public static function bar( $bar ) {
@@ -468,7 +475,7 @@ class DBD_Share {
 			$rows[ (int) $x['row'] ][] = array( 'k' => $x['k'], 'lab' => $x['lab'], 'rank' => $x['rank'] ?? '', 'text' => $x['text'], 'img' => self::img_url( $s['id'], $x['k'] ), 'file' => $x['file'], 'posted' => (object) $done );
 		}
 		$nets = array(); foreach ( self::NETS as $n => $name ) { list( $on ) = self::net_state( $n, '' ); $nets[] = array( 'n' => $n, 'name' => $name, 'on' => $on ); }
-		return array( 'id' => $s['id'], 'name' => $s['name'], 'kind' => $s['kind'], 'url' => self::page_link( $s ), 'lab' => $s['kind'] === 'po' ? 'Graphic' : 'Stat', 'rows' => array_values( array_filter( $rows ) ), 'nets' => $nets,
+		return array( 'id' => $s['id'], 'name' => $s['name'], 'kind' => $s['kind'], 'url' => self::page_link( $s ), 'lab' => in_array( $s['kind'], array( 'po', 'pw' ), true ) ? 'Graphic' : 'Stat', 'rows' => array_values( array_filter( $rows ) ), 'nets' => $nets,
 			'ajax' => function_exists( 'admin_url' ) ? admin_url( 'admin-ajax.php' ) : '', 'nonce' => function_exists( 'wp_create_nonce' ) ? wp_create_nonce( self::NONCE ) : '' );
 	}
 

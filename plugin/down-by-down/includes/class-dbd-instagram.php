@@ -34,8 +34,8 @@ class DBD_Instagram {
 	const LIFE      = 60 * 86400;     /* a long-lived token's life */
 	const TZ        = 'America/New_York';
 	/* each slot and its day after the week's Tuesday */
-	const SLOTS = array( 'carousel' => 0, 'swing' => 1, 'rtd' => 1, 'snaps' => 2, 'recs' => 2, 'offense' => 3, 'sacks' => 3, 'targets' => 4, 'leaders' => 5, 'board' => 6 );  /* in time order; Monday's League Leaders (SCOPE §85); the weekly boards go at 5:00 PM on their days (SCOPE §86) */
-	const LABEL = array( 'carousel' => 'the carousel', 'swing' => 'the biggest swing', 'snaps' => 'the usage riser', 'offense' => 'best and worst offense', 'targets' => 'the target-share mover', 'leaders' => 'week leaders', 'board' => 'League Leaders', 'rtd' => 'the rushing TDs board', 'recs' => 'the receptions board', 'sacks' => 'the defense sacks board', 'pset' => 'the playoff field', 'pprev' => 'the round preview', 'pres' => 'the round results', 'proad' => 'the road to the Super Bowl', 'plead' => 'playoff leaders' );  /* the playoff posts (SCOPE §89) */
+	const SLOTS = array( 'carousel' => 0, 'power' => 0, 'swing' => 1, 'rtd' => 1, 'snaps' => 2, 'recs' => 2, 'offense' => 3, 'sacks' => 3, 'targets' => 4, 'leaders' => 5, 'board' => 6 );  /* in time order; Monday's League Leaders (SCOPE §85); the weekly boards go at 5:00 PM on their days (SCOPE §86) */
+	const LABEL = array( 'carousel' => 'the carousel', 'power' => 'the Power Rankings', 'swing' => 'the biggest swing', 'snaps' => 'the usage riser', 'offense' => 'best and worst offense', 'targets' => 'the target-share mover', 'leaders' => 'week leaders', 'board' => 'League Leaders', 'rtd' => 'the rushing TDs board', 'recs' => 'the receptions board', 'sacks' => 'the defense sacks board', 'pset' => 'the playoff field', 'pprev' => 'the round preview', 'pres' => 'the round results', 'proad' => 'the road to the Super Bowl', 'plead' => 'playoff leaders' );  /* the playoff posts (SCOPE §89) */
 
 	/** How to wait between status checks; the harness swaps it for one that doesn't. */
 	public static $wait = 'sleep';
@@ -161,7 +161,7 @@ class DBD_Instagram {
 
 	public static function key( $season, $n, $slot ) { return (int) $season . '-w' . (int) $n . '-' . $slot; }
 	/** A post key's season, week and slot: the weekly slots, or an item only Auto publish posts (pass rushers, a keys side; SCOPE §81). */
-	public static function parse( $key ) { return preg_match( '/^(\d{4})-w(\d{1,2})-(carousel|swing|snaps|offense|targets|leaders|board|rtd|recs|sacks|rush|pset|pprev|pres|proad|plead|keys-\d{4}_\d{2}_[A-Z]{2,3}_[A-Z]{2,3}-[A-Z]{2,3})$/', (string) $key, $m ) ? array( (int) $m[1], (int) $m[2], $m[3] ) : null; }
+	public static function parse( $key ) { return preg_match( '/^(\d{4})-w(\d{1,2})-(carousel|power|swing|snaps|offense|targets|leaders|board|rtd|recs|sacks|rush|pset|pprev|pres|proad|plead|keys-\d{4}_\d{2}_[A-Z]{2,3}_[A-Z]{2,3}-[A-Z]{2,3})$/', (string) $key, $m ) ? array( (int) $m[1], (int) $m[2], $m[3] ) : null; }
 	/** A slot's name in a sentence: 'the biggest swing', 'pass rushers', 'the Bills keys'. */
 	public static function label( $slot ) {
 		if ( isset( self::LABEL[ $slot ] ) ) { return self::LABEL[ $slot ]; }
@@ -175,6 +175,7 @@ class DBD_Instagram {
 		$tue = DBD_Post::tuesday( $n ); if ( ! $tue || ! isset( self::SLOTS[ $slot ] ) ) { return 0; }
 		$d = new DateTime( '@' . (int) $tue ); $d->setTimezone( new DateTimeZone( self::TZ ) ); $d->setTime( 9, 0 );
 		if ( self::SLOTS[ $slot ] ) { $d->modify( '+' . self::SLOTS[ $slot ] . ' days' ); $d->setTime( isset( DBD_Tall::WEEKLY[ $slot ] ) ? 17 : 9, 0 ); }
+		if ( $slot === 'power' ) { $d->setTime( 17, 0 ); }  /* the Power Rankings: Tuesday at 5:00 PM (SCOPE §106) */
 		return $d->getTimestamp();
 	}
 
