@@ -4,7 +4,7 @@ Tags: nfl, football, analytics, play-by-play
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 8.0
-Stable tag: 2.67.0
+Stable tag: 2.67.1
 License: GPLv2 or later
 
 How every NFL offense actually plays, drawn on the field from public play-by-play data.
@@ -30,6 +30,9 @@ build calls `POST /wp-json/dbd/v1/sync` with the token shown on Settings > Down 
 Not affiliated with the NFL or any team. No team logos are used; team marks are generated from team colors.
 
 == Changelog ==
+
+= 2.67.1 =
+* The week in 90 seconds: Post now on a playoff week's video comes back to that video's panel with the playoff posts.
 
 = 2.67.0 =
 * The week in 90 seconds (SCOPE §109): a narrated, animated vertical video of each week, voice dominic_32. The plugin writes the script from the weekly post's picks (the open, the headline game, three more scores, the swing, best offense and defense, players of the week, the Power Rankings top 3, and next week's game of the week).
