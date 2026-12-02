@@ -953,15 +953,17 @@ if ( $view === 'power' ) {
 	if ( $L > 1 ) { $ck( array_sum( array_map( function ( $x ) { return (int) $x['move']; }, $B ) ) === 0 && ! in_array( null, array_column( $B, 'move' ), true ), 'every team has a move, and they add up to zero' ); }
 	$h = DBD_Power::page( $L );
 	$ck( substr_count( $h, '<tr' ) === 33 && strpos( $h, 'How the rankings work' ) !== false && strpos( $h, 'Each week older counts 8% less' ) !== false, 'the page: 32 rows and the formula in plain words' );
-	$ck( substr_count( $h, '<option' ) === count( $all ) && strpos( $h, 'Published ' ) !== false, 'the week picker lists every published week' );
+	$pb = substr( $h, strpos( $h, '<div class="pr-bar">' ), strpos( $h, '</select>' ) - strpos( $h, '<div class="pr-bar">' ) ); $ck( substr_count( $pb, '<option' ) === count( $all ) && strpos( $h, 'Published ' ) !== false, 'the week picker lists every published week' );
 	$x0 = $B[0]; $rp = DBD_Power::record_points( $x0 ); $pl = round( $x0['rating'] - $rp, 1 );
 	$ck( substr_count( $h, 'class="pr-st"' ) === 5 && strpos( $h, '<div class="pr-sn">05</div>' ) !== false && substr_count( $h, 'class="pr-wk' ) === 12 && strpos( $h, '<span class="bl">Last week</span>' ) !== false, 'how it works: five numbered steps and twelve weeks on the chart' );
 	$ck( strpos( $h, 'The math for Week ' . $L . '’s No. 1' ) !== false && strpos( $h, DBD_Power::rating( $pl ) ) !== false && strpos( $h, DBD_Power::rating( $rp ) ) !== false && abs( $pl + $rp - $x0['rating'] ) < 0.051, 'the math for No. 1 adds up: ' . DBD_Power::rating( $pl ) . ' + ' . DBD_Power::rating( $rp ) . ' = ' . DBD_Power::rating( $x0['rating'] ) );
-	/* the season so far (§107): the week's top 15 in both drawings, a point a week for each, No. 1 followed; a past week stops there */
-	$ss = DBD_Power::season( $L ); $top = array_slice( $B, 0, 15 );
-	$ck( strpos( $h, 'id="season"' ) !== false && strpos( $h, 'id="season"' ) < strpos( $h, 'class="pr-t"' ) && substr_count( $ss, '<button type="button" data-t=' ) === 15 && substr_count( $ss, '" data-n="' ) === 30 && substr_count( $ss, '<g class="tm on" data-t="' . $B[0]['t'] . '"' ) === 2, "the season so far: Week $L's top 15 above the table, both drawings, No. 1 followed" );
-	$ck( substr_count( $ss, 'class="dot"' ) === 15 * $L * 2 && strpos( $ss, 'data-w="' . $L . '" data-r="1st"' ) !== false, 'a point for every week from 1 to ' . $L );
-	if ( $L > 2 ) { $s2 = DBD_Power::season( 2 ); $b2 = DBD_Power::board( 2 ); $ck( substr_count( $s2, 'class="dot"' ) === 15 * 2 * 2 && strpos( $s2, '<g class="tm on" data-t="' . $b2[0]['t'] . '"' ) !== false && strpos( $s2, 'Weeks 3–18 to come' ) !== false, "Week 2's page: Week 2's top 15, Weeks 1 and 2 only" ); }
+	/* the season so far (§107, §108): the week's top 10 shown in both drawings, all 32 drawn (11 to 32 hidden, in the Add a team list),
+	   a point a week for each, No. 1 followed; a past week stops there */
+	$ss = DBD_Power::season( $L );
+	$ck( strpos( $h, 'id="season"' ) !== false && strpos( $h, 'id="season"' ) < strpos( $h, 'class="pr-t"' ) && substr_count( $ss, '<button type="button" data-t=' ) === 10 && substr_count( $ss, '" data-n="' ) === 64 && substr_count( $ss, ' x" data-t=' ) === 44 && substr_count( $ss, '<g class="tm on" data-t="' . $B[0]['t'] . '"' ) === 2, "the season so far: Week $L's top 10 above the table, the other 22 drawn and hidden, No. 1 followed" );
+	$ck( substr_count( $ss, '<option value="">Add a team…</option>' ) === 2 && substr_count( $ss, '<option value="' ) === 46 && strpos( $ss, '<option value="' . $B[10]['t'] . '">11 ' ) !== false && strpos( $ss, '<option value="' . $B[9]['t'] . '"' ) === false, 'Add a team lists 11 to 32, in rank order, in both places' );
+	$ck( substr_count( $ss, 'class="dot"' ) === 32 * $L * 2 && strpos( $ss, 'data-w="' . $L . '" data-r="1st"' ) !== false, 'a point for every week from 1 to ' . $L );
+	if ( $L > 2 ) { $s2 = DBD_Power::season( 2 ); $b2 = DBD_Power::board( 2 ); $ck( substr_count( $s2, 'class="dot"' ) === 32 * 2 * 2 && strpos( $s2, '<g class="tm on" data-t="' . $b2[0]['t'] . '"' ) !== false && strpos( $s2, 'Weeks 3–18 to come' ) !== false, "Week 2's page: Week 2's top 10, Weeks 1 and 2 only" ); }
 	$ck( strpos( DBD_Power::page( 0 ), 'class="pr-st"' ) !== false && strpos( DBD_Power::page( 0 ), 'pr-box' ) === false, 'before Week 1: the steps and the chart, no math' );
 	if ( ( $hd = getenv( 'DBD_HARNESS_HTML' ) ) ) { if ( ! is_dir( $hd ) ) { mkdir( $hd, 0777, true ); } file_put_contents( "$hd/power-$L.html", $h ); }
 	$ck( strpos( DBD_Power::page( 0 ), 'The first rankings aren’t out yet' ) !== false, 'before Week 1 the page says when they start' );

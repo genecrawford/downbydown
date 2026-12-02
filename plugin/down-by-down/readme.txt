@@ -4,7 +4,7 @@ Tags: nfl, football, analytics, play-by-play
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 8.0
-Stable tag: 2.65.0
+Stable tag: 2.66.0
 License: GPLv2 or later
 
 How every NFL offense actually plays, drawn on the field from public play-by-play data.
@@ -30,6 +30,9 @@ build calls `POST /wp-json/dbd/v1/sync` with the token shown on Settings > Down 
 Not affiliated with the NFL or any team. No team logos are used; team marks are generated from team colors.
 
 == Changelog ==
+
+= 2.66.0 =
+* Power Rankings, The season so far: back to the week's top 10, with an Add a team list for teams 11 to 32 (mock v83). An added team's line is dashed, it gets a button with an × to take it off, and it's followed in red. End labels step down so they never overlap.
 
 = 2.65.0 =
 * Power Rankings: The season so far, above the table (mock v82b). A bump chart of the week's top 15 and where each ranked every week, Week 1 to 18 across. The No. 1 team is followed in red; tap a team's button, line or logo to follow another, and hover or tap a week for its rank, rating and record. Its own drawing on phones.
