@@ -53,6 +53,8 @@ class DBD_Recap {
 	public static function url( $name ) { return $name !== '' ? self::dir()[1] . '/' . rawurlencode( basename( (string) $name ) ) : ''; }
 
 	/** Has week $n's video arrived, and is its file still here? */
+	/** A Make it again render under way for a week whose video is already here (half an hour at most). */
+	public static function remaking( $n ) { $r = (int) ( self::state( $n )['remaking'] ?? 0 ); return $r && time() - $r < 1800; }
 	public static function ready( $n ) { $s = self::state( $n ); return ( $s['state'] ?? '' ) === 'ready' && ! empty( $s['file'] ) && is_readable( self::path( $s['file'] ) ); }
 
 	/** When week $n's render starts (when its weekly post goes out) and the end of its Tuesday, Eastern. */
@@ -122,7 +124,9 @@ class DBD_Recap {
 			list( $code, , , $err ) = DBD_Build::call( 'POST', 'repos/' . $repo . '/actions/workflows/' . self::WORKFLOW . '/dispatches', array( 'ref' => $branch, 'inputs' => array( 'week' => (string) $n, 'season' => (string) DBD_Data::season() ) ) );
 			if ( $err === '' && $code !== 204 ) { $err = 'GitHub answered ' . $code; }
 		}
-		if ( $err === '' ) { self::set( $n, array( 'state' => 'started', 'started_at' => time(), 'err' => '', 'tries' => 0 ) ); return ''; }
+		if ( $err === '' ) {  /* Make it again keeps the saved video live until the new one arrives */
+			self::set( $n, $again && self::ready( $n ) ? array( 'remaking' => time(), 'err' => '' ) : array( 'state' => 'started', 'started_at' => time(), 'err' => '', 'tries' => 0 ) ); return '';
+		}
 		$t = $again ? 0 : (int) ( $s['tries'] ?? 0 ) + 1;
 		if ( ! $again && $t < self::TRIES ) { self::set( $n, array( 'state' => 'retrying', 'tries' => $t, 'err' => $err ) ); wp_schedule_single_event( time() + 600, self::HOOK_START, array( $n ) ); return $err; }
 		self::set( $n, array( 'state' => $again && in_array( $st, array( 'ready', 'started' ), true ) ? $st : 'failed', 'err' => $err ) );
@@ -149,7 +153,8 @@ class DBD_Recap {
 		if ( ! $n || ! DBD_Week::file( $n ) ) { $err = 'That week isn’t here.'; }
 		else { if ( ! self::state( $n ) ) { add_option( self::OPT . self::key( $n ), array( 'state' => 'booked', 'at' => time(), 'tries' => 0 ), '', false ); } $err = self::start( $n, true ); }
 		$args = array( 'page' => 'down-by-down-share', 'week' => $n ) + ( $err === '' ? array( 'pack' => 'recapgo' ) : array( 'pack' => 'igerror', 'pack_err' => rawurlencode( 'The render didn’t start: ' . $err ) ) );
-		wp_safe_redirect( add_query_arg( $args, admin_url( 'admin.php' ) ) . '#sp-video' ); exit;
+		$po = $n > DBD_Pack::LAST_WEEK; if ( $po ) { $args['pop'] = 1; unset( $args['week'] ); }  /* a playoff week's video sits with the playoff posts */
+		wp_safe_redirect( add_query_arg( $args, admin_url( 'admin.php' ) ) . '#sp-' . ( $po ? 'po' . $n . '-' : '' ) . self::SLOT ); exit;
 	}
 
 	/* ------------------------------------------------------------------ the Action's two calls */
@@ -173,7 +178,7 @@ class DBD_Recap {
 			$n = (int) $req->get_param( 'week' ); if ( ! $n || ! self::state( $n ) ) { return new WP_Error( 'dbd_recap', 'No render for that week.', array( 'status' => 404 ) ); }
 			$why = substr( sanitize_text_field( (string) $req->get_param( 'why' ) ), 0, 300 ); $s = self::state( $n );
 			if ( ( $s['state'] ?? '' ) !== 'ready' ) { self::set( $n, array( 'state' => 'failed', 'err' => 'the render failed' . ( $why !== '' ? ': ' . $why : '' ) ) ); }
-			else { self::set( $n, array( 'err' => 'the new render failed' . ( $why !== '' ? ': ' . $why : '' ) . '; the earlier video stays' ) ); }
+			else { self::set( $n, array( 'remaking' => 0, 'err' => 'the new render failed' . ( $why !== '' ? ': ' . $why : '' ) . '; the earlier video stays' ) ); }
 			return rest_ensure_response( array( 'ok' => true ) );
 		} ) );
 	}
@@ -193,7 +198,7 @@ class DBD_Recap {
 			@chmod( $dir . '/' . $name, 0644 ); $out[ $k ] = $name;
 		}
 		$old = self::state( $n ); $sc = self::script( $n );
-		self::set( $n, array( 'state' => 'ready', 'teams' => (array) ( $sc['teams'] ?? array() ), 'arrived_at' => time(), 'file' => $out['video'], 'thumb' => $out['thumb'], 'srt' => $out['srt'], 'dur' => round( max( 0, $dur ), 1 ),
+		self::set( $n, array( 'state' => 'ready', 'remaking' => 0, 'teams' => (array) ( $sc['teams'] ?? array() ), 'arrived_at' => time(), 'file' => $out['video'], 'thumb' => $out['thumb'], 'srt' => $out['srt'], 'dur' => round( max( 0, $dur ), 1 ),
 			'bytes' => (int) filesize( $dir . '/' . $out['video'] ), 'err' => '' ) );
 		foreach ( array( 'file', 'thumb', 'srt' ) as $k ) { if ( ! empty( $old[ $k ] ) && $old[ $k ] !== ( self::state( $n )[ $k ] ?? '' ) ) { @unlink( self::path( $old[ $k ] ) ); } }  /* a video made again replaces the earlier one */
 		self::prune();
@@ -222,7 +227,8 @@ class DBD_Recap {
 		if ( $st === 'ready' ) {
 			$late = (int) ( $s['arrived_at'] ?? 0 ) > self::cutoff( $n );
 			return array( $err !== '' ? 'warn' : 'ok', 'Made ' . $when( $s['arrived_at'] ) . ', ' . (int) round( (float) ( $s['dur'] ?? 0 ) ) . ' seconds, ' . number_format( (int) ( $s['bytes'] ?? 0 ) / 1048576, 1 ) . ' MB.'
-				. ( $late ? ' It came after Tuesday, so it’s off the schedule: post it with Post now.' : '' ) . ( $err !== '' ? ' ' . ucfirst( $err ) . '.' : '' ) );
+				. ( $late ? ' It came after Tuesday, so it’s off the schedule: post it with Post now.' : '' ) . ( $err !== '' ? ' ' . ucfirst( $err ) . '.' : '' )
+				. ( self::remaking( $n ) ? ' A new one has been rendering since ' . $when( $s['remaking'] ) . '; this one stays until it arrives.' : '' ) );
 		}
 		if ( $st === 'started' ) { return array( 'warn', 'Rendering since ' . $when( $s['started_at'] ) . '. It takes about 10 minutes.' ); }
 		if ( $st === 'booked' ) { return array( '', 'The render starts ' . $when( $s['at'] ) . ', when the weekly post goes out.' ); }

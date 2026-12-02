@@ -253,10 +253,10 @@ function dbd_share_video( $n, $p, $on ) {
 		$rows .= '<tr><th scope="row">' . esc_html( $N[0] ) . '</th><td><span class="sp-sd ' . esc_attr( $x['class'] ) . '"></span>' . esc_html( $x['line'] ) . '</td><td>' . $act . '</td></tr>';
 	}
 	$when = dbd_share_et( $p['t'], 'l, F j' ) . ' at ' . dbd_share_et( $p['t'], 'g:i A' );
-	$st = (string) ( $s['state'] ?? '' ); $busy = $st === 'started' && time() - (int) ( $s['started_at'] ?? 0 ) < 1800;
+	$st = (string) ( $s['state'] ?? '' ); $busy = ( $st === 'started' && time() - (int) ( $s['started_at'] ?? 0 ) < 1800 ) || DBD_Recap::remaking( $n );
 	$make = $busy ? '' : '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="sp-make"><input type="hidden" name="action" value="dbd_recap_make"><input type="hidden" name="week" value="' . (int) $n . '">'
 		. wp_nonce_field( 'dbd_recap_make_' . (int) $n, '_wpnonce', true, false ) . '<button class="button">' . esc_html( $it ? 'Make it again' : 'Make it now' ) . '</button></form>';
-	$o = '<section class="sp-d' . ( $on ? ' on' : '' ) . '" id="sp-' . esc_attr( DBD_Recap::SLOT ) . '" data-slot="' . esc_attr( DBD_Recap::SLOT ) . '" aria-label="' . esc_attr( $p['name'] ) . '"><figure>' . $fig . '</figure><div class="sp-dm"><p class="sp-when">' . esc_html( $when ) . '</p><h3>' . esc_html( $p['name'] ) . '</h3>'
+	$o = '<section class="sp-d' . ( $on ? ' on' : '' ) . '" id="sp-' . esc_attr( $p['slot'] ) . '" data-slot="' . esc_attr( $p['slot'] ) . '" aria-label="' . esc_attr( $p['name'] ) . '"><figure>' . $fig . '</figure><div class="sp-dm"><p class="sp-when">' . esc_html( $when ) . '</p><h3>' . esc_html( $p['name'] ) . '</h3>'
 		. '<p class="sp-tk">' . esc_html( $it ? (string) $it['title'] : 'The week told in about 90 seconds, read over its charts. It’s made when the weekly post goes out and posts at noon.' ) . '</p>'
 		. '<p class="sp-rc"><span class="dbd-dot ' . esc_attr( $dot ) . '"></span>' . esc_html( $line ) . '</p>' . $make
 		. '<h4>Where it goes</h4><table class="sp-nets">' . $rows . '</table>';
@@ -267,7 +267,7 @@ function dbd_share_video( $n, $p, $on ) {
 }
 
 function dbd_share_detail( $n, $p, $on, $ready ) {
-	if ( $p['slot'] === DBD_Recap::SLOT ) { return dbd_share_video( $n, $p, $on ); }
+	if ( $p['slot'] === DBD_Recap::SLOT || ! empty( $p['vid'] ) ) { return dbd_share_video( $n, $p, $on ); }
 	$it = $p['it']; $slot = $p['slot']; $car = $slot === 'carousel';
 	if ( $it && $p['pic'] !== '' ) {
 		$fig = '<a class="sp-card" href="' . esc_url( $it['link'] ) . '" target="_blank" rel="noopener" aria-label="Open the page"><img src="' . esc_url( $p['pic'] ) . '" width="1080" height="1350" alt="" loading="lazy"></a>';
@@ -332,6 +332,14 @@ function dbd_share_po_posts() {
 				'items' => $it ? array( $it ) : array(), 'it' => $it, 'pic' => $it ? DBD_Tall::preview( $n, $it ) : '', 'st' => $st, 'wait' => $it ? '' : DBD_PoPosts::waiting( $n, $sl ) );
 		}
 	}
+	/* a playoff week's video (SCOPE §109), once a render is on record */
+	foreach ( array_keys( DBD_PoPosts::PLAN ) as $n ) {
+		if ( ! DBD_Recap::state( $n ) ) { continue; }
+		$sl = DBD_Recap::SLOT; $it = DBD_Recap::item( $n ); $t = DBD_Instagram::slot_time( $n, $sl ); $key = DBD_AutoPub::key( $n, $sl ); $st = array();
+		foreach ( dbd_share_nets() as $net => $N ) { $c = $N[2]; $st[ $net ] = ! $on && ! $c::job( $key ) ? array( 'class' => 'idle', 'word' => 'Off', 'line' => 'The Playoffs switch is off', 'link' => '', 'again' => '', 'at' => 0 ) : dbd_share_state( $key, $net, $t, 'week' ); }
+		$out[] = array( 'n' => $n, 'slot' => 'po' . $n . '-' . $sl, 'vid' => true, 'name' => $it ? (string) $it['h'] : DBD_Router::week_label( $n ) . ' in 90 seconds', 't' => $t, 'day' => -1, 'eve' => false,
+			'items' => $it ? array( $it ) : array(), 'it' => $it, 'pic' => $it ? (string) $it['thumb'] : '', 'st' => $st, 'wait' => '' );
+	}
 	usort( $out, function ( $a, $b ) { return $a['t'] <=> $b['t']; } );
 	return $out;
 }
@@ -378,7 +386,7 @@ function dbd_share_playoffs() {
 		. wp_nonce_field( 'dbd_pack_look_' . DBD_PoPosts::WEEKS[0], '_wpnonce', true, false )
 		. '<span>Playoff graphics</span><button class="button" name="look" value="black" aria-pressed="' . ( $lk === 'black' ? 'true' : 'false' ) . '">Black</button><button class="button" name="look" value="paper" aria-pressed="' . ( $lk === 'paper' ? 'true' : 'false' ) . '">Paper</button></form>';
 	echo '<div class="sp-extras sp-polist">'; foreach ( $posts as $p ) { echo dbd_share_po_card( $p ); } echo '</div>';  /* escaped where they're built */
-	foreach ( $posts as $p ) { echo $p['it'] ? dbd_share_detail( $p['n'], $p, false, true ) : dbd_share_po_wait( $p ); }
+	foreach ( $posts as $p ) { echo $p['it'] || ! empty( $p['vid'] ) ? dbd_share_detail( $p['n'], $p, false, true ) : dbd_share_po_wait( $p ); }
 	echo '</div></details>';
 }
 
