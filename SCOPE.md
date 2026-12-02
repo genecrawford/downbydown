@@ -4202,3 +4202,7 @@ Size: M (one release, 2.64.0).
   - The harness `power` mode: 23 checks.
   - Routes, sitemap and menu.
   - The admin, pack and tall tests' fixed counts now include the Tuesday evening post.
+
+## §107 Power Rankings: The season so far (2.65.0)
+
+A bump chart above the Power Rankings table: the shown week's top 15 and where each ranked in every published week up to it, Weeks 1 to 18 across, rank 1 at the top (mock v82b). Ranks 1–15 get most of the height; 16–32 are squeezed below. The No. 1 team starts followed in red with a dot each week; a tap on a team's button, line or logo follows another, and hover or tap shows that team's rank, rating and record for the week. The weeks still to come stay on the axis. Drawn in PHP as SVG from rankings.json (DBD_Power::season), two drawings (760 wide, and a 360-wide one for phones under a 560px container); assets/power.js only handles the follow and the tooltip, reading each dot's data attributes. No new data.

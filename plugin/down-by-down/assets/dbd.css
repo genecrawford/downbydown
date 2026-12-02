@@ -2460,3 +2460,30 @@ html:not([data-fx]) .dbd [data-fx="half"],html[data-fx="std"] .dbd [data-fx="std
 .dbd .pr-foot{margin:14px 0 0;padding:12px 0 0;border-top:1px solid var(--dbd-line);color:var(--dbd-ink-2);font-size:13px;max-width:80ch}
 @container dbd (max-width:860px){.dbd .pr-steps{grid-template-columns:repeat(2,minmax(0,1fr))}.dbd .pr-st:last-child{grid-column:1/-1}.dbd .pr-two{grid-template-columns:minmax(0,1fr)}}
 @container dbd (max-width:520px){.dbd .pr-steps{grid-template-columns:minmax(0,1fr)}.dbd .pr-st:last-child{grid-column:auto}.dbd .pr-st{display:grid;grid-template-columns:52px 1fr;column-gap:10px}.dbd .pr-sn{grid-row:span 2;font-size:30px}.dbd .pr-st h3{margin-top:2px}.dbd .pr-wk .bv{display:none}.dbd .pr-wk .bl{font-size:9px}}
+/* The season so far (SCOPE §107, mock v82b): Week N's top 15, rank by week, above the Power Rankings table */
+.dbd .pr-ss{margin:0 0 var(--dbd-s3)}
+.dbd .pr-ss-h{display:flex;justify-content:space-between;align-items:baseline;gap:6px 16px;flex-wrap:wrap;padding:14px 18px 10px}
+.dbd .pr-ss-h h2{margin:0;padding:0;font:700 24px/1.1 var(--dbd-display);text-transform:uppercase;letter-spacing:.02em;color:var(--dbd-ink)}
+.dbd .pr-ss-h p{margin:0;padding:0;color:var(--dbd-muted);font-size:13px}
+.dbd .pr-ss-t{display:flex;flex-wrap:wrap;gap:6px;padding:0 18px 12px}
+.dbd .pr-ss-t button{display:flex;align-items:center;gap:6px;margin:0;padding:4px 9px 4px 5px;border:1px solid var(--dbd-line-2);border-radius:4px;background:var(--dbd-panel);font:700 13px/1.2 var(--dbd-display);letter-spacing:.04em;color:var(--dbd-ink-2);cursor:pointer;text-transform:none;box-shadow:none;min-height:0}
+.dbd .pr-ss-t button img{width:22px;height:22px;object-fit:contain}
+.dbd .pr-ss-t button b{font:700 11px var(--dbd-mono);color:var(--dbd-muted)}
+.dbd .pr-ss-t button[aria-pressed=true]{border-color:var(--dbd-red);box-shadow:inset 0 0 0 1px var(--dbd-red);color:var(--dbd-ink)}
+.dbd .pr-ss-c{position:relative;padding:0 10px 10px}
+.dbd .pr-ss-c svg{display:block;width:100%;height:auto;overflow:visible}.dbd .pr-ss-c svg.pr-ss-n{display:none}
+.dbd .pr-ss .gl{stroke:var(--dbd-line);stroke-width:1}
+.dbd .pr-ss .ax{font:600 11px var(--dbd-display);letter-spacing:.06em;fill:var(--dbd-muted);text-transform:uppercase}
+.dbd .pr-ss .band{fill:rgba(22,30,54,.035)}
+.dbd .pr-ss .fut{font:600 11px var(--dbd-display);letter-spacing:.08em;text-transform:uppercase;fill:var(--dbd-muted)}
+.dbd .pr-ss .ln{fill:none;stroke:#9aa0ab;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.dbd .pr-ss .hl{fill:none;stroke:transparent;stroke-width:14;cursor:pointer}
+.dbd .pr-ss .tm image,.dbd .pr-ss .tm .end{cursor:pointer}
+.dbd .pr-ss .tm:not(.on) .ln{opacity:.55}
+.dbd .pr-ss .tm.on .ln{stroke:var(--dbd-red);stroke-width:3;opacity:1}
+.dbd .pr-ss .dot{display:none;fill:var(--dbd-red);stroke:var(--dbd-panel);stroke-width:2}.dbd .pr-ss .tm.on .dot{display:block}
+.dbd .pr-ss .end{font:700 12px var(--dbd-mono);fill:var(--dbd-ink-2)}.dbd .pr-ss .tm.on .end{fill:var(--dbd-red)}
+.dbd .pr-ss-tip{position:absolute;z-index:2;pointer-events:none;background:var(--dbd-ink);color:#fff;border-radius:4px;padding:6px 9px;font-size:12px;line-height:1.35;white-space:nowrap;transform:translate(-50%,-100%);margin-top:-10px}
+.dbd .pr-ss-tip[hidden]{display:none}
+.dbd .pr-ss-tip b{display:block;font:700 13px var(--dbd-display);letter-spacing:.04em;text-transform:uppercase}
+@container dbd (max-width:560px){.dbd .pr-ss-t{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.dbd .pr-ss-t::-webkit-scrollbar{display:none}.dbd .pr-ss-t button{flex:0 0 auto}.dbd .pr-ss-t button img{width:18px;height:18px}.dbd .pr-ss-c svg.pr-ss-w{display:none}.dbd .pr-ss-c svg.pr-ss-n{display:block}.dbd .pr-ss .ax,.dbd .pr-ss .fut{font-size:10px}.dbd .pr-ss .end{font-size:11px}}

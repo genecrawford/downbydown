@@ -957,6 +957,11 @@ if ( $view === 'power' ) {
 	$x0 = $B[0]; $rp = DBD_Power::record_points( $x0 ); $pl = round( $x0['rating'] - $rp, 1 );
 	$ck( substr_count( $h, 'class="pr-st"' ) === 5 && strpos( $h, '<div class="pr-sn">05</div>' ) !== false && substr_count( $h, 'class="pr-wk' ) === 12 && strpos( $h, '<span class="bl">Last week</span>' ) !== false, 'how it works: five numbered steps and twelve weeks on the chart' );
 	$ck( strpos( $h, 'The math for Week ' . $L . '’s No. 1' ) !== false && strpos( $h, DBD_Power::rating( $pl ) ) !== false && strpos( $h, DBD_Power::rating( $rp ) ) !== false && abs( $pl + $rp - $x0['rating'] ) < 0.051, 'the math for No. 1 adds up: ' . DBD_Power::rating( $pl ) . ' + ' . DBD_Power::rating( $rp ) . ' = ' . DBD_Power::rating( $x0['rating'] ) );
+	/* the season so far (§107): the week's top 15 in both drawings, a point a week for each, No. 1 followed; a past week stops there */
+	$ss = DBD_Power::season( $L ); $top = array_slice( $B, 0, 15 );
+	$ck( strpos( $h, 'id="season"' ) !== false && strpos( $h, 'id="season"' ) < strpos( $h, 'class="pr-t"' ) && substr_count( $ss, '<button type="button" data-t=' ) === 15 && substr_count( $ss, '" data-n="' ) === 30 && substr_count( $ss, '<g class="tm on" data-t="' . $B[0]['t'] . '"' ) === 2, "the season so far: Week $L's top 15 above the table, both drawings, No. 1 followed" );
+	$ck( substr_count( $ss, 'class="dot"' ) === 15 * $L * 2 && strpos( $ss, 'data-w="' . $L . '" data-r="1st"' ) !== false, 'a point for every week from 1 to ' . $L );
+	if ( $L > 2 ) { $s2 = DBD_Power::season( 2 ); $b2 = DBD_Power::board( 2 ); $ck( substr_count( $s2, 'class="dot"' ) === 15 * 2 * 2 && strpos( $s2, '<g class="tm on" data-t="' . $b2[0]['t'] . '"' ) !== false && strpos( $s2, 'Weeks 3–18 to come' ) !== false, "Week 2's page: Week 2's top 15, Weeks 1 and 2 only" ); }
 	$ck( strpos( DBD_Power::page( 0 ), 'class="pr-st"' ) !== false && strpos( DBD_Power::page( 0 ), 'pr-box' ) === false, 'before Week 1: the steps and the chart, no math' );
 	if ( ( $hd = getenv( 'DBD_HARNESS_HTML' ) ) ) { if ( ! is_dir( $hd ) ) { mkdir( $hd, 0777, true ); } file_put_contents( "$hd/power-$L.html", $h ); }
 	$ck( strpos( DBD_Power::page( 0 ), 'The first rankings aren’t out yet' ) !== false, 'before Week 1 the page says when they start' );
