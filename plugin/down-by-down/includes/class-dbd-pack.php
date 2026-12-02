@@ -342,6 +342,7 @@ class DBD_Pack {
 	/** Week $n's item for a slot ('swing' … 'rush'), or a keys side for 'keys-{game}-{team}' carrying its game's card; null when there's none (SCOPE §81). */
 	public static function find( $n, $slot ) {
 		$slot = (string) $slot; if ( $slot === 'power' ) { return self::power_item( $n ); }  /* SCOPE §106 */
+		if ( $slot === DBD_Recap::SLOT ) { return DBD_Recap::item( $n ); }  /* the week in 90 seconds (SCOPE §109) */
 		if ( $slot === 'board' || isset( DBD_Tall::WEEKLY[ $slot ] ) ) { return self::board_item( $n, $slot ); }
 		if ( DBD_PoPosts::is_slot( $slot ) ) { return DBD_PoPosts::item( $n, $slot ); }  /* a playoff post (SCOPE §89) */
 		if ( strpos( $slot, 'keys-' ) !== 0 ) { foreach ( self::items( $n ) as $it ) { if ( ( $it['k'] ?? '' ) === $slot ) { return $it; } } return null; }

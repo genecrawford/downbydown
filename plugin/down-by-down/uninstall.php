@@ -28,6 +28,9 @@ $wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE 'dbd\\_bsky\\
 foreach ( array( 'dbd_gh_key', 'dbd_build_state' ) as $o ) { delete_option( $o ); } delete_transient( 'dbd_build_last' ); delete_transient( 'dbd_gh_key_err' );
 wp_clear_scheduled_hook( 'dbd_build_check' ); wp_unschedule_hook( 'dbd_sync_retry' );
 
+/* the week in 90 seconds (SCOPE §109): its per-week records, its two events and its videos */
+$wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE 'dbd\\_recap\\_%'" ); wp_unschedule_hook( 'dbd_recap_start' ); wp_unschedule_hook( 'dbd_recap_late' );
+
 $u   = wp_upload_dir();
 $dir = trailingslashit( $u['basedir'] ) . 'down-by-down';
 if ( is_dir( $dir ) ) {
@@ -36,3 +39,5 @@ if ( is_dir( $dir ) ) {
 	foreach ( glob( $dir . '/*.json' ) ?: array() as $f ) { @unlink( $f ); }
 	@rmdir( $dir );
 }
+$rc = trailingslashit( $u['basedir'] ) . 'dbd-recap';
+if ( is_dir( $rc ) ) { foreach ( glob( $rc . '/*.{mp4,jpg,srt}', GLOB_BRACE ) ?: array() as $f ) { @unlink( $f ); } @rmdir( $rc ); }

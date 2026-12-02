@@ -17,3 +17,6 @@ mockup-v26/_*.html
 mockup-v27/feeds.json
 mockup-v27/_*.html
 mockup-v28/_*.html
+
+# the week video renderer writes its page here while it films (SCOPE §109)
+tools/recap/.page-*.html

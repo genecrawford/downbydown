@@ -4,7 +4,7 @@ Tags: nfl, football, analytics, play-by-play
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 8.0
-Stable tag: 2.66.0
+Stable tag: 2.67.0
 License: GPLv2 or later
 
 How every NFL offense actually plays, drawn on the field from public play-by-play data.
@@ -30,6 +30,11 @@ build calls `POST /wp-json/dbd/v1/sync` with the token shown on Settings > Down 
 Not affiliated with the NFL or any team. No team logos are used; team marks are generated from team colors.
 
 == Changelog ==
+
+= 2.67.0 =
+* The week in 90 seconds (SCOPE §109): a narrated, animated vertical video of each week, voice dominic_32. The plugin writes the script from the weekly post's picks (the open, the headline game, three more scores, the swing, best offense and defense, players of the week, the Power Rankings top 3, and next week's game of the week).
+* When the weekly post goes out (Tuesday 8:00 AM Eastern) the site starts the Week video GitHub Action, which records the voice with Speechify, films the scenes in headless Chrome, joins them with ffmpeg, and sends the MP4, a thumbnail and captions back to the site. The site keeps the last 4 weeks.
+* A new Share pack slot, the week in 90 seconds, Tuesday at Noon Eastern: an Instagram Reel and a video post on Threads, Bluesky and X, with the same Auto publish switch. A late video still posts until the end of Tuesday; after that it's skipped and you get an email. The Share pack shows the video with Download links and Make it now.
 
 = 2.66.0 =
 * Power Rankings, The season so far: back to the week's top 10, with an Add a team list for teams 11 to 32 (mock v83). An added team's line is dashed, it gets a button with an × to take it off, and it's followed in red. End labels step down so they never overlap.
