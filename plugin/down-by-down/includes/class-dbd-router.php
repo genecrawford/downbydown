@@ -465,6 +465,7 @@ class DBD_Router {
 				'side'      => $def ? 'def' : 'off',
 			) );
 		}
+		if ( $r['view'] === 'power' ) { wp_enqueue_script( 'dbd-power', DBD_URL . 'assets/power.js', array(), DBD_VERSION, true ); }  /* the season so far: follow a team, a week's rank (SCOPE §107) */
 		if ( $r['view'] === 'defender' ) { wp_enqueue_script( 'dbd-defchart', DBD_URL . 'assets/defchart.js', array(), DBD_VERSION, true ); }  /* every play he made (SCOPE §101) */
 		if ( $r['view'] === 'player' && ! DBD_Kicker::is( $r['player'] ) ) {  /* a kicker's page is all PHP (SCOPE §47) */
 			$p = $r['player']; $t = DBD_Data::team( $p['team'] ); $rel = 'plays/' . $p['team'] . '.json'; $rec = DBD_Data::player_record( $p['team'], $p['id'] );
