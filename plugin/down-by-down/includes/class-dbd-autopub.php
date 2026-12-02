@@ -115,7 +115,7 @@ class DBD_AutoPub {
 		check_admin_referer( 'dbd_ap_' . $n . '_' . $slot ); if ( ! current_user_can( 'manage_options' ) ) { wp_die( 'No.' ); }
 		$errs = self::publish( $n, $slot );
 		$args = array( 'page' => 'down-by-down-share', 'week' => $n ); if ( strpos( $slot, 'keys-' ) === 0 ) { $args['view'] = 'keys'; }  /* back to the view it was pressed on (SCOPE §87) */
-		$po = DBD_PoPosts::is_slot( $slot ); if ( $po ) { $args = array( 'page' => 'down-by-down-share', 'pop' => 1 ); }  /* back to the playoff posts, opened (SCOPE §89) */
+		$po = DBD_PoPosts::is_slot( $slot ) || ( $slot === DBD_Recap::SLOT && (int) $n > DBD_Pack::LAST_WEEK ); if ( $po ) { $args = array( 'page' => 'down-by-down-share', 'pop' => 1 ); }  /* back to the playoff posts, opened (SCOPE §89), a playoff week's video too (SCOPE §109) */
 		if ( isset( $errs['item'] ) ) { $args['pack'] = 'igerror'; $args['pack_err'] = rawurlencode( $errs['item'] ); }
 		wp_safe_redirect( add_query_arg( $args, admin_url( 'admin.php' ) ) . ( isset( $errs['item'] ) ? '' : '#sp-' . ( $po ? 'po' . $n . '-' : '' ) . $slot ) ); exit;
 	}
