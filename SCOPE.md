@@ -4140,3 +4140,65 @@ Size: M (one release, 2.63.0).
   - the 11 standings graphics: order, rows and texts against `standings.json`;
   - that visitors get nothing on a team page or the playoffs page.
 - Player, team and hub pages render byte-identical to 2.62.0.
+
+## 106. Down by Down Power Rankings (scoped and mocked 2026-12-02, `mockup-v80/`; all decided)
+
+Gene: "what if we make some sort of "Down by Down" endorsed Power Rankings page/rating that updates very Teusday when the "weekly" post/email get's made?", then "Pure formula, let's explain the formula "basically" on the page too for peopel to see".
+
+**The formula (pure, no hand edits).** One number per team, from the weekly files the site already builds (`data/week/wN.json`: each team's offense EPA a play and the EPA a play its defense allowed, every game):
+1. **Each game:** the offense's EPA a play minus the EPA a play its defense allowed.
+2. **Who it played:** each game's number has the opponent's own rating added, and the ratings are solved together until they settle. Playing well against a good team counts for more than the same game against a bad one.
+3. **Recent games count more:** each week older counts 8% less, so a game eight weeks ago counts about half as much as last week's.
+4. **Winning still counts:** the record adds up to 10 points for an unbeaten team and takes away up to 10 for a winless one (win percentage minus .500, times 20).
+5. **Scale:** the rating is in points per 100 plays better than an average team, plus the record's points. A tie on the rating goes to the better record.
+
+**Through Week 12 it reads** (rating, record, change since Week 11):
+- 1 49ers +31.5 (10-1)
+- 2 Bills +27.4 (10-1)
+- 3 Chiefs +22.5 (8-3)
+- 4 Rams +22.0 (7-4)
+- 5 Jaguars +18.7 (8-3)
+- 8 Bears +11.8 (9-2, up 2)
+- 13 Vikings +3.7 (8-3, down 1)
+- 20 Buccaneers −3.7 (3-8, down 5)
+- 32 Titans −26.6 (1-10)
+
+**The page, `/power-rankings/`:**
+- "Down by Down Power Rankings", the week, and when it was published.
+- 1–32. Each row: the rank, the move since last week (▲3, ▼2 or –), the team, its record and rating, its offense and defense EPA ranks, and its last game ("Beat the Buccaneers 38–20").
+- A **How the rankings work** box that explains the five steps above in plain words.
+- A week picker for every earlier week of the season.
+- On a phone, the offense and defense ranks fold into the team line, so nothing scrolls sideways.
+
+**Every Tuesday:**
+- Week N's rankings go up when Week N's weekly post publishes, Tuesday at 8:00 AM Eastern. Until then the page shows Week N−1.
+- Once a week is published it's **frozen**: the data build keeps its numbers, so a later nflverse correction can't move a ranking people have already seen. Each week's arrows compare against the frozen week before.
+
+**Where else it shows:**
+1. **The weekly post and the Tuesday email:** a short Power Rankings section with the top five, the biggest riser and the biggest faller, and a link to the page.
+2. **The Share pack:** a weekly Power Rankings post, **Tuesday at 5:00 PM Eastern**, the one evening slot that's free. It's a tall graphic of all 32 in two columns with the moves, and it goes to all four networks with Auto publish, the same as the other posts.
+3. **Team pages:** the header line gets "#8 in the Power Rankings", linked.
+4. **Share rankings:** the same admin toolbar item and panel as §105, on the rankings page.
+
+**Decided (Gene, 2026-12-02):** "Keep record". The record counts for up to ±10 points, as in the mock.
+
+**Left out:** preseason rankings before Week 1's games (the page starts after Week 1), and playoff weeks (the rankings stop at Week 18).
+
+**Tests:**
+- The harness and CI recompute every week's ratings from the weekly files and check them against `rankings.json`.
+- They check that a frozen week never changes, that the page and the graphic draw in both looks, that the post's section carries the top five, and that the page switches at the post's publish time.
+
+Size: M (one release, 2.64.0).
+
+**Built as 2.64.0** (Gene: "Build it"):
+- **`tools/build_rankings.py`** writes `rankings.json` from `week/wN.json`. The data build calls it after the playoff seeds. Each week's row holds the team, rating, efficiency, record, offense and defense EPA ranks through that week, and the last game. A week is frozen once its publish time (`DBD_Post::tuesday()`) has passed.
+- **`DBD_Power`** (`class-dbd-power.php`) holds the page, the post section and the team line.
+- **Routing:** `/power-rankings/` and `/power-rankings/week/N/`. A week that isn't up yet is not found.
+- **Menus and sitemap:** "Power Rankings" in the This week menu and the footer; the page and each week in the sitemap. The sync allows `rankings`.
+- **The Share pack:** a `power` post at Tuesday 5:00 PM, through `DBD_Pack::power_item()`, the `DBD_Tall` graphic, the plan and the admin calendar's evening row. Share rankings (`share-pw-{N}-all`) is in the toolbar on the page.
+- **Team pages:** the header line's text sits in a span that `team-explorer.js` rewrites, and "#13 in the Power Rankings" sits beside it.
+- **CI:**
+  - `tools/test_rankings.py`: the formula, best first, frozen weeks unchanged after a week file changes, the unpublished week recomputed, a new season starting over.
+  - The harness `power` mode: 23 checks.
+  - Routes, sitemap and menu.
+  - The admin, pack and tall tests' fixed counts now include the Tuesday evening post.

@@ -2398,3 +2398,38 @@ html:not([data-fx]) .dbd [data-fx="half"],html[data-fx="std"] .dbd [data-fx="std
 
 /* SCOPE §102: the takeaways board's cells tighten on phones */
 @container dbd (max-width:600px){.dbd .tk-t th,.dbd .tk-t td{padding-left:5px;padding-right:5px}}
+
+/* the Power Rankings (SCOPE §106) */
+.dbd .pr-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin:var(--dbd-s4) 0 var(--dbd-s3)}
+.dbd .pr-bar label{display:flex;align-items:center;gap:8px;font-weight:600}
+.dbd .pr-bar select{font:inherit;padding:6px 10px;border:1px solid var(--dbd-line-2);border-radius:4px;background:var(--dbd-panel);color:var(--dbd-ink)}
+.dbd .pr-when{color:var(--dbd-muted);font-size:14px}
+.dbd .pr-t{width:100%;border-collapse:collapse}
+.dbd .pr-t th{font:600 13px/1.2 var(--dbd-display);letter-spacing:.08em;text-transform:uppercase;color:var(--dbd-muted);text-align:left;padding:10px;border-bottom:1px solid var(--dbd-line);white-space:nowrap}
+.dbd .pr-t td{padding:9px 10px;border-top:1px solid var(--dbd-line);vertical-align:middle}
+.dbd .pr-t tbody tr:first-child td{border-top:0}
+.dbd .pr-rk{width:34px;text-align:right;font:700 22px/1 var(--dbd-display)}
+.dbd .pr-t tr.top .pr-rk{color:var(--dbd-red)}
+.dbd .pr-mvc{width:40px}
+.dbd .pr-mv{font:600 13px/1 var(--dbd-mono)}.dbd .pr-mv.up{color:var(--dbd-good)}.dbd .pr-mv.dn{color:var(--dbd-bad)}.dbd .pr-mv.eq{color:var(--dbd-muted)}
+.dbd .pr-tm{display:flex;align-items:center;gap:10px;min-width:0}
+.dbd .pr-tm>span{display:flex;flex-direction:column;min-width:0}
+.dbd .pr-tm a{color:var(--dbd-ink);font-weight:600;text-decoration:none}.dbd .pr-tm a:hover{text-decoration:underline}
+.dbd .pr-sm{display:none;color:var(--dbd-muted);font-size:13px}
+.dbd .pr-n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.dbd th.pr-n{text-align:right}.dbd .pr-rt{font-weight:600}
+.dbd .pr-lg{color:var(--dbd-ink-2);font-size:14px}
+.dbd .pr-how{margin-top:var(--dbd-s4);padding:18px 20px}
+.dbd .pr-how h2{margin:0 0 8px;font:700 22px/1.2 var(--dbd-display)}
+.dbd .pr-how ol{margin:0;padding-left:22px}.dbd .pr-how li{margin:0 0 8px;max-width:70ch}
+.dbd .pr-how p{margin:10px 0 0;color:var(--dbd-ink-2);max-width:70ch}
+.dbd .pr-place{color:inherit;text-decoration:underline;text-underline-offset:3px}
+@container dbd (max-width:700px){.dbd .pr-wide{display:none}.dbd .pr-sm{display:block}.dbd .pr-t td,.dbd .pr-t th{padding-left:6px;padding-right:6px}}
+/* the Power Rankings table over the site's table type (SCOPE §106): the large rank, the mock's headings, left-aligned names */
+.dbd .pr-t td{text-align:left}
+.dbd .pr-t td.pr-n,.dbd .pr-t th.pr-n{text-align:right}
+.dbd .pr-t td.pr-rk{font:700 22px/1 var(--dbd-display)!important;text-align:right}
+.dbd .pr-t td.pr-rt{font-weight:600}
+.dbd .pr-t th{font:600 13px/1.2 var(--dbd-display)!important;letter-spacing:.08em!important;text-transform:uppercase!important;color:var(--dbd-muted)!important}
+.dbd .pr-t td .pr-tm>span{align-items:flex-start;text-align:left}
+.dbd .pr-t td .pr-mv{font-family:var(--dbd-mono)}
+.dbd .pr-t td.pr-lg{color:var(--dbd-ink-2)}

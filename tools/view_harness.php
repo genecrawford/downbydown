@@ -76,7 +76,7 @@ function wp_schedule_single_event( ...$a ) { if ( isset( $GLOBALS['hsched'] ) ) 
 
 /* ---- the plugin, minus the bootstrap and admin. The SEO class extends a WordPress sitemap base class; an empty stand-in lets it load. */
 if ( ! class_exists( 'WP_Sitemaps_Provider' ) ) { class WP_Sitemaps_Provider { public $name = ''; public $object_type = ''; } }
-foreach ( array( 'class-dbd-data', 'class-dbd-marks', 'class-dbd-grades', 'class-dbd-metrics', 'class-dbd-takeaways', 'class-dbd-lineup', 'class-dbd-fantasy', 'class-dbd-myteam', 'class-dbd-leaders', 'class-dbd-kicker', 'class-dbd-defense', 'class-dbd-scatter', 'class-dbd-rush', 'class-dbd-week', 'class-dbd-fanweek', 'class-dbd-playoffs', 'class-dbd-po-posts', 'class-dbd-throws', 'class-dbd-hub', 'class-dbd-hawk', 'class-dbd-compare', 'class-dbd-season', 'class-dbd-boards', 'class-dbd-sync', 'class-dbd-tall', 'class-dbd-card', 'class-dbd-urls', 'class-dbd-router', 'class-dbd-seo', 'class-dbd-blocks', 'class-dbd-nav', 'class-dbd-post', 'class-dbd-news', 'class-dbd-email', 'class-dbd-videos', 'class-dbd-growth', 'class-dbd-signup', 'class-dbd-pack', 'class-dbd-pack-mail', 'class-dbd-instagram', 'class-dbd-bluesky', 'class-dbd-x', 'class-dbd-threads', 'class-dbd-autopub', 'class-dbd-share', 'class-dbd-build', 'class-dbd-board-mail' ) as $c ) { $f = DBD_PATH . 'includes/' . $c . '.php'; if ( is_readable( $f ) ) { require $f; } }
+foreach ( array( 'class-dbd-data', 'class-dbd-marks', 'class-dbd-grades', 'class-dbd-metrics', 'class-dbd-takeaways', 'class-dbd-lineup', 'class-dbd-fantasy', 'class-dbd-myteam', 'class-dbd-leaders', 'class-dbd-kicker', 'class-dbd-defense', 'class-dbd-scatter', 'class-dbd-rush', 'class-dbd-week', 'class-dbd-fanweek', 'class-dbd-playoffs', 'class-dbd-po-posts', 'class-dbd-throws', 'class-dbd-hub', 'class-dbd-hawk', 'class-dbd-compare', 'class-dbd-season', 'class-dbd-boards', 'class-dbd-sync', 'class-dbd-tall', 'class-dbd-card', 'class-dbd-urls', 'class-dbd-router', 'class-dbd-seo', 'class-dbd-blocks', 'class-dbd-nav', 'class-dbd-post', 'class-dbd-news', 'class-dbd-email', 'class-dbd-videos', 'class-dbd-growth', 'class-dbd-signup', 'class-dbd-pack', 'class-dbd-pack-mail', 'class-dbd-instagram', 'class-dbd-bluesky', 'class-dbd-x', 'class-dbd-threads', 'class-dbd-autopub', 'class-dbd-share', 'class-dbd-build', 'class-dbd-power', 'class-dbd-board-mail' ) as $c ) { $f = DBD_PATH . 'includes/' . $c . '.php'; if ( is_readable( $f ) ) { require $f; } }
 
 if ( class_exists( 'DBD_Build' ) ) { DBD_Build::$http = function () { return null; }; }  /* no GitHub in the harness unless a mode stands one in (SCOPE §104) */
 if ( getenv( 'DBD_HARNESS_SIGN' ) ) { $GLOBALS['dbd_opt'] = array( 'dbd_email' => array( 'on' => true, 'key' => 'harness', 'list' => 4, 'tpl' => 5 ) ); }  /* the email set up, so pages draw the signup strip (SCOPE §66) */
@@ -937,6 +937,56 @@ if ( $view === 'autopub' ) {
 	echo "autopub week $n: $bad problems, $warnings warnings\n"; exit( $bad || $warnings ? 1 : 0 );
 }
 /* ---- the tall graphics (SCOPE §85): every post in both looks at 1080×1350 under 1 MB, long names, the fallbacks, League Leaders and the weekly look. Images land in $arg/ */
+/* ---- The Power Rankings (SCOPE §106): the page, when a week goes up, the routes, the post's section, the team line, the Tuesday 5 PM post,
+   its graphic and Share rankings. Needs rankings.json in the data dir (CI builds it into a copy with tools/build_rankings.py). */
+if ( $view === 'power' ) {
+	$bad = 0; $ck = function ( $ok, $what ) use ( &$bad ) { echo '  ' . ( $ok ? 'ok   ' : 'WRONG' ) . " $what\n"; if ( ! $ok ) { $bad++; } };
+	$f = DBD_Power::file(); if ( ! $f ) { fwrite( STDERR, "no rankings.json for this season in the data dir\n" ); exit( 2 ); }
+	$all = array_map( 'intval', array_keys( $f['weeks'] ) ); sort( $all ); $L = max( $all );
+	DBD_Power::$now = DBD_Power::pub( $L ) + 60; $ck( DBD_Power::weeks() === $all && DBD_Power::latest() === $L, "after Week $L's post time every week is up" );
+	DBD_Power::$now = DBD_Power::pub( $L ) - 60; $ck( DBD_Power::latest() === $L - 1 || ( $L === 1 && DBD_Power::latest() === 0 ), "a minute before Week $L's post the page still shows Week " . ( $L - 1 ) );
+	$ck( DBD_Power::pub( $L ) === DBD_Post::tuesday( $L ), "Week $L goes up with its weekly post (" . gmdate( 'D Y-m-d H:i', DBD_Power::pub( $L ) ) . ' UTC)' );
+	DBD_Power::$now = DBD_Power::pub( $L ) + 60;
+	$B = DBD_Power::board( $L ); $ok = count( $B ) === 32; foreach ( $B as $i => $x ) { if ( $x['rank'] !== $i + 1 || ( $i && $B[ $i - 1 ]['rating'] < $x['rating'] ) ) { $ok = false; } }
+	$ck( $ok, "Week $L: 32 teams, best rating first (" . $B[0]['t'] . ' ' . DBD_Power::rating( $B[0]['rating'] ) . ')' );
+	$ck( count( array_unique( array_column( $B, 't' ) ) ) === 32 && count( array_unique( array_column( $B, 'off' ) ) ) === 32, 'every team once, offense ranks 1 to 32' );
+	if ( $L > 1 ) { $ck( array_sum( array_map( function ( $x ) { return (int) $x['move']; }, $B ) ) === 0 && ! in_array( null, array_column( $B, 'move' ), true ), 'every team has a move, and they add up to zero' ); }
+	$h = DBD_Power::page( $L );
+	$ck( substr_count( $h, '<tr' ) === 33 && strpos( $h, 'How the rankings work' ) !== false && strpos( $h, 'Each week older counts 8% less' ) !== false, 'the page: 32 rows and the formula in plain words' );
+	$ck( substr_count( $h, '<option' ) === count( $all ) && strpos( $h, 'Published ' ) !== false, 'the week picker lists every published week' );
+	$ck( strpos( DBD_Power::page( 0 ), 'The first rankings aren’t out yet' ) !== false, 'before Week 1 the page says when they start' );
+	$pp = function ( $path ) { $rp = new ReflectionProperty( 'DBD_Router', 'page_url' ); $rp->setAccessible( true ); $rp->setValue( null, 'https://example.test/' ); return DBD_Router::route_path( $path ); };
+	$ck( ( $pp( 'power-rankings/' )['view'] ?? '' ) === 'power' && ( $pp( 'power-rankings/week/' . $L . '/' )['week'] ?? 0 ) === $L, '/power-rankings/ and /power-rankings/week/N/ route' );
+	DBD_Power::$now = DBD_Power::pub( $L ) - 60; $ck( $L === 1 || ( $pp( 'power-rankings/week/' . $L . '/' )['view'] ?? '' ) === 'notfound', 'a week not yet up is not found' ); DBD_Power::$now = DBD_Power::pub( $L ) + 60;
+	$ck( ( $pp( 'power-rankings/x/' )['view'] ?? '' ) === 'notfound', 'a bad path is not found' );
+	$ps = DBD_Power::post_section( $L, function ( $t ) { return '[' . $t . ']'; }, function ( $a ) { return DBD_Router::url( $a ); } );
+	$ck( strpos( $ps, '<h2>Power Rankings</h2>' ) === 0 && substr_count( $ps, '<tr>' ) === 5 && strpos( $ps, 'All 32, and how the rankings work' ) !== false, "the weekly post's section: the top five and the link" );
+	$tl = DBD_Power::team_line( $B[12]['t'] ); $ck( strpos( $tl, '#13 in the Power Rankings' ) !== false, 'the team line: ' . strip_tags( $tl ) );
+	/* the Tuesday 5 PM post and its graphic */
+	DBD_Tall::$off = false; DBD_Tall::$from = array(); $it = DBD_Pack::power_item( $L );
+	$ck( $it && $it['k'] === 'power' && DBD_Card::valid( $it['sq'] ) && strpos( $it['tl'], 'after Week ' . $L . ': 1 ' . DBD_Power::nick( $B[0]['t'] ) ) !== false, 'the Share pack item: ' . ( $it['ts'] ?? 'none' ) );
+	$t5 = DBD_Instagram::slot_time( $L, 'power' ); $t9 = DBD_Instagram::slot_time( $L, 'carousel' ); $et = new DateTimeZone( 'America/New_York' );
+	$ck( $t5 && ( new DateTime( '@' . $t5 ) )->setTimezone( $et )->format( 'D H:i' ) === 'Tue 17:00' && $t5 - $t9 === 8 * 3600, 'it posts Tuesday at 5:00 PM Eastern, eight hours after the thread' );
+	$ck( isset( DBD_Instagram::plan( $L )['power'] ) && DBD_Instagram::parse( DBD_Instagram::key( (int) DBD_Data::season(), $L, 'power' ) ) !== null, "it's on the week's schedule" );
+	$noop = function () { return null; }; $drawn = 0; $dir = getenv( 'DBD_HARNESS_HTML' ) ?: ''; if ( $dir !== '' && ! is_dir( $dir ) ) { mkdir( $dir, 0777, true ); }
+	foreach ( array( 'black', 'paper' ) as $look ) {
+		foreach ( array( DBD_Tall::key( $L, 'power', $look ), DBD_Share::key( 'pw-' . $L, 'all', $look ) ) as $key ) {
+			$im = DBD_Card::render( $key, $noop ); $ck( $im && imagesx( $im ) === 1080 && imagesy( $im ) === 1350, "$key draws at 1080 × 1350" );
+			if ( $im ) { if ( $dir !== '' ) { imagejpeg( $im, "$dir/$key.jpg", 86 ); } imagedestroy( $im ); $drawn++; }
+		}
+	}
+	/* Share rankings: nothing for a visitor; one graphic for an admin */
+	$bar = new class { public $n = array(); public function add_node( $a ) { $this->n[] = $a; } };
+	DBD_Router::$route = array( 'view' => 'power', 'week' => $L ); DBD_Share::$admin = false; DBD_Share::bar( $bar );
+	$ck( ! $bar->n && DBD_Share::panel() === '', 'a visitor gets no Share rankings' );
+	DBD_Share::$admin = true; DBD_Share::bar( $bar ); $adm = DBD_Share::panel();
+	$ck( count( $bar->n ) === 1 && strpos( $bar->n[0]['title'], '>Share rankings<' ) !== false && strpos( $adm, 'card=share-pw-' . $L . '-all-' ) !== false, 'an admin gets Share rankings with the graphic' );
+	DBD_Share::$admin = null; DBD_Tall::$off = true;
+	if ( $dir !== '' ) { DBD_Router::$route = array( 'view' => 'power', 'week' => $L ); file_put_contents( "$dir/power.html", '<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="assets/dbd.css"><div class="dbd">' . $h . '</div>' ); }
+	if ( $warnings ) { $ck( false, "$warnings warnings" ); }
+	echo 'power: weeks ' . min( $all ) . '-' . $L . ", $drawn graphics, " . ( $bad ? "$bad WRONG" : 'all pass' ) . "\n"; exit( $bad ? 1 : 0 );
+}
+
 /* ---- The site starts the data build (SCOPE §104): a stand-in GitHub API, the hourly check's choices, the key, and the webhook's retry. */
 if ( $view === 'build' ) {
 	$bad = 0; $ck = function ( $ok, $what ) use ( &$bad ) { echo '  ' . ( $ok ? 'ok   ' : 'WRONG' ) . " $what\n"; if ( ! $ok ) { $bad++; } };
@@ -1139,9 +1189,9 @@ if ( $view === 'tall' ) {
 		foreach ( range( max( 1, $n - 7 ), $n ) as $w ) { $s = DBD_Tall::board_spec( $w ); if ( ! $s ) { echo "  (Week $w: no " . DBD_Tall::stat( $w )[1] . " board from this data)\n"; continue; } $R = $s['rows']; $o = count( $R ) <= 13; foreach ( $R as $i => $r ) { if ( $i && ( $R[ $i - 1 ]['v'] < $r['v'] || ( $R[ $i - 1 ]['v'] == $r['v'] && strcmp( DBD_Pack::last( $R[ $i - 1 ]['full'] ), DBD_Pack::last( $r['full'] ) ) > 0 ) ) ) { $o = false; } } $ck( 'Week ' . $w . ' ' . $s['stat'][1] . ': 13 rows at most, most first, ties by last name (' . $R[0]['full'] . ' ' . $R[0]['vs'] . ')', $o ); }
 		$it = DBD_Pack::board_item( $n ); $ck( 'its post: names the stat and the week, fits X', $it && strpos( $it['tl'], 'through Week ' . $n ) !== false && DBD_Pack::xlen( $it['post'] ) <= 280 && DBD_Card::valid( $it['sq'] ), json_encode( $it['tl'] ?? null ) ); echo '  ' . ( $it['tl'] ?? '' ) . "\n";
 		/* the three weekly boards (SCOPE §86) */
-		$from0 = DBD_Tall::$from; DBD_Tall::$from = array( (int) DBD_Data::season() => $n + 1 ); $none = array_keys( DBD_Pack::board_items( $n ) ) === array( 'board' ) && DBD_Pack::find( $n, 'rtd' ) === null && DBD_Card::render( DBD_Tall::key( $n, 'sacks', 'black' ), $fetch ) === null;
+		$from0 = DBD_Tall::$from; DBD_Tall::$from = array( (int) DBD_Data::season() => $n + 1 ); $none = array_values( array_diff( array_keys( DBD_Pack::board_items( $n ) ), array( 'power' ) ) ) === array( 'board' ) &&  /* the Power Rankings (SCOPE §106) sit beside the boards */ DBD_Pack::find( $n, 'rtd' ) === null && DBD_Card::render( DBD_Tall::key( $n, 'sacks', 'black' ), $fetch ) === null;
 		$ck( 'a week before the first one has only Monday’s board', $none ); DBD_Tall::$from = array();
-		$ck( 'a week from the first one has all four', array_keys( DBD_Pack::board_items( $n ) ) === array( 'board', 'rtd', 'recs', 'sacks' ) );
+		$ck( 'a week from the first one has all four', array_values( array_diff( array_keys( DBD_Pack::board_items( $n ) ), array( 'power' ) ) ) === array( 'board', 'rtd', 'recs', 'sacks' ) );
 		foreach ( array( 'black', 'paper' ) as $look ) { foreach ( array( 'rtd', 'recs', 'sacks' ) as $sl ) { $k = DBD_Tall::key( $n, $sl, $look ); $ck( "$k is a valid key", DBD_Card::valid( $k ) ); $save( DBD_Card::render( $k, $fetch ), $look . '-board-' . $sl ); } }
 		$pl = array(); foreach ( glob( DBD_Data::dir() . '/plays/def/*.json' ) ?: array() as $f ) { $d = json_decode( (string) file_get_contents( $f ), true ); $K = array_flip( $d['keys'] ); foreach ( $d['plays'] as $x ) { if ( $x[ $K['k'] ] === 'sack' && (int) explode( '_', $x[ $K['g'] ] )[1] <= $n ) { $pl[ $d['team'] ] = ( $pl[ $d['team'] ] ?? 0 ) + 1; } } }
 		$st = DBD_Tall::board_spec( $n, 'sacks' ); $off = array(); foreach ( $st['rows'] as $r ) { if ( (int) $r['v'] !== (int) ( $pl[ $r['t'] ] ?? -1 ) ) { $off[] = $r['t']; } } $ck( 'Most Sacks matches the play-by-play for every team shown', $pl && ! $off, json_encode( $off ) );
@@ -1271,7 +1321,7 @@ if ( $view === 'pack' ) {
 	$ck( in_array( 'rush', $ks, true ) === ( $n === DBD_Rush::through() ), 'pass rushers only for the week the defense files run through (SCOPE §79)' );
 	foreach ( $items as $it ) { if ( $it['k'] === 'rush' ) { $ck( strpos( $it['link'], 'rush' ) !== false && strpos( $it['link'], 'def' ) === false, 'pass rushers link to their own tab (SCOPE §80), got ' . $it['link'] ); } }
 	foreach ( $items as $it ) { $ck( isset( DBD_Pack::NUM[ $it['k'] ] ), $it['k'] . ': a fixed number' ); }
-	$ck( DBD_Pack::NUM === array( 'swing' => 1, 'snaps' => 2, 'offense' => 3, 'targets' => 4, 'leaders' => 5, 'rush' => 6, 'keys' => 7, 'board' => 8, 'rtd' => 9, 'recs' => 10, 'sacks' => 11 ), 'the fixed numbers' );
+	$ck( DBD_Pack::NUM === array( 'swing' => 1, 'snaps' => 2, 'offense' => 3, 'targets' => 4, 'leaders' => 5, 'rush' => 6, 'keys' => 7, 'board' => 8, 'rtd' => 9, 'recs' => 10, 'sacks' => 11, 'power' => 12 ), 'the fixed numbers' );
 	/* Week leaders (2.33.0, SCOPE §75): each panel's leader is the box score's top, worked out here on its own */
 	$bx = DBD_Data::get( 'box/w' . $n . '.json' ); $br = array();
 	foreach ( (array) ( $bx['games'] ?? array() ) as $g ) { foreach ( array( 'away', 'home' ) as $sd ) { foreach ( (array) ( $g[ $sd ]['off'] ?? array() ) as $r ) { $x = array_combine( $bx['keys'], $r ); $x['td'] = $x['rushing_tds'] + $x['receiving_tds']; $x['t'] = $g[ $sd ]['team']; $br[] = $x; } } }
@@ -1513,8 +1563,8 @@ if ( $view === 'admin' ) {
 		foreach ( $ps as $p ) { $cc( $p['slot'] . ' sits on its clock', dbd_share_et( $p['t'], 'D g:i A' ) === array( 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun', 'Mon' )[ $p['day'] ] . ( $p['eve'] ? ' 5:00 PM' : ' 9:00 AM' ) ); }
 		$cc( 'after Week 18 nothing is coming up', dbd_share_upcoming( array( 18 ) ) === 0 && dbd_share_upcoming( array() ) === 0 );
 		$fu = DBD_Tall::$from; DBD_Tall::$from = array( (int) DBD_Data::season() => 1 ); $pl = dbd_share_posts( $sn, false ); DBD_Tall::$from = array( (int) DBD_Data::season() => 99 ); $pl2 = dbd_share_posts( $sn, false ); DBD_Tall::$from = $fu;
-		$cc( 'a coming week lists all ten posts, unposted', count( $pl ) === 10 && ! array_filter( $pl, function ( $p ) { return $p['pic'] !== ''; } ) );
-		$cc( 'a week before the boards has no evening posts', count( $pl2 ) === 7 && ! array_filter( $pl2, function ( $p ) { return $p['eve']; } ) );
+		$cc( 'a coming week lists all eleven posts (the Power Rankings on Tuesday evening, SCOPE §106), unposted', count( $pl ) === 11 && ! array_filter( $pl, function ( $p ) { return $p['pic'] !== ''; } ) );
+		$cc( 'a week before the boards has no evening posts but the Power Rankings', count( $pl2 ) === 8 && array_column( array_filter( $pl2, function ( $p ) { return $p['eve']; } ), 'slot' ) === array( 'power' ) );
 		echo '  sp calendar: ' . ( $cal ? 'WRONG ' . implode( ' | ', $cal ) : 'ok' ) . "\n";
 	}
 	echo "admin: $bad problems, $warnings warnings\n"; exit( $bad || $warnings ? 1 : 0 );

@@ -1682,6 +1682,10 @@ build_fan.build(out)
 import build_playoffs
 build_playoffs.build(out, season)
 
+# ---------------------------------------------------------------- the Power Rankings (SCOPE §106): rankings.json, a week's ranking frozen once its weekly post is up
+import build_rankings
+build_rankings.build(out, season)
+
 # ---------------------------------------------------------------- manifest
 files = {}
 for root, dirs_, names in os.walk(out):

@@ -7,6 +7,8 @@ on:
       - 'tools/build_data.py'
       - 'tools/build_fan.py'
       - 'tools/build_playoffs.py'
+      - 'tools/build_rankings.py'
+      - 'tools/test_rankings.py'
       - 'tools/tiebreak.py'
       - 'tools/build_defenders.py'
       - 'tools/kick_career.py'

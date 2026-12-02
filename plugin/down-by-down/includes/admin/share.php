@@ -68,7 +68,7 @@ function dbd_share_posts( $n, $ready ) {
 		if ( $sl === 'carousel' ) { $c = count( $its ); $name = 'Week ' . (int) $n . ' in ' . ( $c ? ( $words[ $c ] ?? (string) $c ) . ' charts' : 'charts' ); }
 		else { $name = $it ? (string) $it['h'] : ( $names[ $sl ] ?? DBD_Instagram::label( $sl ) ); }
 		foreach ( array_keys( dbd_share_nets() ) as $net ) { $st[ $net ] = dbd_share_state( $key, $net, $t, $ready ? 'week' : 'planned' ); }
-		$out[] = array( 'slot' => $sl, 'name' => $name, 't' => $t, 'day' => (int) DBD_Instagram::SLOTS[ $sl ], 'eve' => isset( DBD_Tall::WEEKLY[ $sl ] ), 'items' => $its, 'it' => $it, 'pic' => $it ? DBD_Tall::preview( $n, $it ) : '', 'st' => $st );
+		$out[] = array( 'slot' => $sl, 'name' => $name, 't' => $t, 'day' => (int) DBD_Instagram::SLOTS[ $sl ], 'eve' => isset( DBD_Tall::WEEKLY[ $sl ] ) || $sl === 'power', 'items' => $its, 'it' => $it, 'pic' => $it ? DBD_Tall::preview( $n, $it ) : '', 'st' => $st );
 	}
 	usort( $out, function ( $a, $b ) { return $a['t'] <=> $b['t']; } );
 	return $out;
