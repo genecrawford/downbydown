@@ -954,6 +954,11 @@ if ( $view === 'power' ) {
 	$h = DBD_Power::page( $L );
 	$ck( substr_count( $h, '<tr' ) === 33 && strpos( $h, 'How the rankings work' ) !== false && strpos( $h, 'Each week older counts 8% less' ) !== false, 'the page: 32 rows and the formula in plain words' );
 	$ck( substr_count( $h, '<option' ) === count( $all ) && strpos( $h, 'Published ' ) !== false, 'the week picker lists every published week' );
+	$x0 = $B[0]; $rp = DBD_Power::record_points( $x0 ); $pl = round( $x0['rating'] - $rp, 1 );
+	$ck( substr_count( $h, 'class="pr-st"' ) === 5 && strpos( $h, '<div class="pr-sn">05</div>' ) !== false && substr_count( $h, 'class="pr-wk' ) === 12 && strpos( $h, '<span class="bl">Last week</span>' ) !== false, 'how it works: five numbered steps and twelve weeks on the chart' );
+	$ck( strpos( $h, 'The math for Week ' . $L . '’s No. 1' ) !== false && strpos( $h, DBD_Power::rating( $pl ) ) !== false && strpos( $h, DBD_Power::rating( $rp ) ) !== false && abs( $pl + $rp - $x0['rating'] ) < 0.051, 'the math for No. 1 adds up: ' . DBD_Power::rating( $pl ) . ' + ' . DBD_Power::rating( $rp ) . ' = ' . DBD_Power::rating( $x0['rating'] ) );
+	$ck( strpos( DBD_Power::page( 0 ), 'class="pr-st"' ) !== false && strpos( DBD_Power::page( 0 ), 'pr-box' ) === false, 'before Week 1: the steps and the chart, no math' );
+	if ( ( $hd = getenv( 'DBD_HARNESS_HTML' ) ) ) { if ( ! is_dir( $hd ) ) { mkdir( $hd, 0777, true ); } file_put_contents( "$hd/power-$L.html", $h ); }
 	$ck( strpos( DBD_Power::page( 0 ), 'The first rankings aren’t out yet' ) !== false, 'before Week 1 the page says when they start' );
 	$pp = function ( $path ) { $rp = new ReflectionProperty( 'DBD_Router', 'page_url' ); $rp->setAccessible( true ); $rp->setValue( null, 'https://example.test/' ); return DBD_Router::route_path( $path ); };
 	$ck( ( $pp( 'power-rankings/' )['view'] ?? '' ) === 'power' && ( $pp( 'power-rankings/week/' . $L . '/' )['week'] ?? 0 ) === $L, '/power-rankings/ and /power-rankings/week/N/ route' );

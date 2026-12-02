@@ -4,7 +4,7 @@ Tags: nfl, football, analytics, play-by-play
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 8.0
-Stable tag: 2.64.0
+Stable tag: 2.64.1
 License: GPLv2 or later
 
 How every NFL offense actually plays, drawn on the field from public play-by-play data.
@@ -30,6 +30,9 @@ build calls `POST /wp-json/dbd/v1/sync` with the token shown on Settings > Down 
 Not affiliated with the NFL or any team. No team logos are used; team marks are generated from team colors.
 
 == Changelog ==
+
+= 2.64.1 =
+* Power Rankings: How the rankings work, redesigned in the site's style (mock v81). The five steps are tiles with their numbers, the week's No. 1 shows its math (play by play plus record equals rating), and a chart shows how much each past week counts. The steps' numbers and bold leads no longer go missing under the theme.
 
 = 2.64.0 =
 * Down by Down Power Rankings (SCOPE §106): all 32 teams by one formula (efficiency play by play, adjusted for opponents, recent games counting more, plus up to 10 points for the record), at /power-rankings/ with each earlier week at /power-rankings/week/N/ and a plain explanation of the formula.
