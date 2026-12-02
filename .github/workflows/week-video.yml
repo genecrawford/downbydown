@@ -1,0 +1,74 @@
+name: Week video
+
+# SCOPE §109. The week in 90 seconds: the site starts this when the weekly post goes out (Tuesday 8:00 AM Eastern), or with
+# Make it again on the Share pack tab. It reads the week's script from the site, records each scene with Speechify (voice
+# dominic_32), films tools/recap/scenes.html frame by frame in headless Chrome, joins picture and voice with ffmpeg, and sends
+# the MP4, a thumbnail and captions back to the site, which posts it at noon. A failed run tells the site why.
+on:
+  workflow_dispatch:
+    inputs:
+      week:
+        description: "Week number"
+        required: true
+      season:
+        description: "Season (for the record only)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: week-video-${{ github.event.inputs.week }}
+  cancel-in-progress: true
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            tools/recap
+            plugin/down-by-down/assets/fonts
+            plugin/down-by-down/assets/card-logo.png
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+
+      - name: Make the video
+        env:
+          SITE: ${{ vars.DBD_SITE_URL }}
+          TOKEN: ${{ secrets.DBD_SYNC_TOKEN }}
+          SPEECHIFY_KEY: ${{ secrets.SPEECHIFY_KEY }}
+          WEEK: ${{ github.event.inputs.week }}
+        run: |
+          case "$WEEK" in ''|*[!0-9]*) echo "Week must be a number"; exit 1;; esac
+          node tools/recap/render.mjs "$WEEK" --out out
+
+      - name: Keep the files for a week
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: week-${{ github.event.inputs.week }}-video
+          path: out/
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Tell the site it failed
+        if: failure() && vars.DBD_SITE_URL != ''
+        env:
+          SITE: ${{ vars.DBD_SITE_URL }}
+          TOKEN: ${{ secrets.DBD_SYNC_TOKEN }}
+          WEEK: ${{ github.event.inputs.week }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          case "$WEEK" in ''|*[!0-9]*) exit 0;; esac
+          curl -sS -X POST "${SITE%/}/?rest_route=/dbd/v1/recap/failed" -H "X-DBD-Token: ${TOKEN}" -H "Content-Type: application/json" \
+            -d "{\"week\":${WEEK},\"why\":\"see ${RUN}\"}" -o /dev/null -w "HTTP %{http_code}\n" || true

@@ -34,8 +34,8 @@ class DBD_Instagram {
 	const LIFE      = 60 * 86400;     /* a long-lived token's life */
 	const TZ        = 'America/New_York';
 	/* each slot and its day after the week's Tuesday */
-	const SLOTS = array( 'carousel' => 0, 'power' => 0, 'swing' => 1, 'rtd' => 1, 'snaps' => 2, 'recs' => 2, 'offense' => 3, 'sacks' => 3, 'targets' => 4, 'leaders' => 5, 'board' => 6 );  /* in time order; Monday's League Leaders (SCOPE §85); the weekly boards go at 5:00 PM on their days (SCOPE §86) */
-	const LABEL = array( 'carousel' => 'the carousel', 'power' => 'the Power Rankings', 'swing' => 'the biggest swing', 'snaps' => 'the usage riser', 'offense' => 'best and worst offense', 'targets' => 'the target-share mover', 'leaders' => 'week leaders', 'board' => 'League Leaders', 'rtd' => 'the rushing TDs board', 'recs' => 'the receptions board', 'sacks' => 'the defense sacks board', 'pset' => 'the playoff field', 'pprev' => 'the round preview', 'pres' => 'the round results', 'proad' => 'the road to the Super Bowl', 'plead' => 'playoff leaders' );  /* the playoff posts (SCOPE §89) */
+	const SLOTS = array( 'carousel' => 0, 'video' => 0, 'power' => 0, 'swing' => 1, 'rtd' => 1, 'snaps' => 2, 'recs' => 2, 'offense' => 3, 'sacks' => 3, 'targets' => 4, 'leaders' => 5, 'board' => 6 );  /* in time order; Monday's League Leaders (SCOPE §85); the weekly boards go at 5:00 PM on their days (SCOPE §86); the week in 90 seconds at noon Tuesday (SCOPE §109) */
+	const LABEL = array( 'carousel' => 'the carousel', 'video' => 'the week in 90 seconds', 'power' => 'the Power Rankings', 'swing' => 'the biggest swing', 'snaps' => 'the usage riser', 'offense' => 'best and worst offense', 'targets' => 'the target-share mover', 'leaders' => 'week leaders', 'board' => 'League Leaders', 'rtd' => 'the rushing TDs board', 'recs' => 'the receptions board', 'sacks' => 'the defense sacks board', 'pset' => 'the playoff field', 'pprev' => 'the round preview', 'pres' => 'the round results', 'proad' => 'the road to the Super Bowl', 'plead' => 'playoff leaders' );  /* the playoff posts (SCOPE §89) */
 
 	/** How to wait between status checks; the harness swaps it for one that doesn't. */
 	public static $wait = 'sleep';
@@ -161,7 +161,7 @@ class DBD_Instagram {
 
 	public static function key( $season, $n, $slot ) { return (int) $season . '-w' . (int) $n . '-' . $slot; }
 	/** A post key's season, week and slot: the weekly slots, or an item only Auto publish posts (pass rushers, a keys side; SCOPE §81). */
-	public static function parse( $key ) { return preg_match( '/^(\d{4})-w(\d{1,2})-(carousel|power|swing|snaps|offense|targets|leaders|board|rtd|recs|sacks|rush|pset|pprev|pres|proad|plead|keys-\d{4}_\d{2}_[A-Z]{2,3}_[A-Z]{2,3}-[A-Z]{2,3})$/', (string) $key, $m ) ? array( (int) $m[1], (int) $m[2], $m[3] ) : null; }
+	public static function parse( $key ) { return preg_match( '/^(\d{4})-w(\d{1,2})-(carousel|video|power|swing|snaps|offense|targets|leaders|board|rtd|recs|sacks|rush|pset|pprev|pres|proad|plead|keys-\d{4}_\d{2}_[A-Z]{2,3}_[A-Z]{2,3}-[A-Z]{2,3})$/', (string) $key, $m ) ? array( (int) $m[1], (int) $m[2], $m[3] ) : null; }
 	/** A slot's name in a sentence: 'the biggest swing', 'pass rushers', 'the Bills keys'. */
 	public static function label( $slot ) {
 		if ( isset( self::LABEL[ $slot ] ) ) { return self::LABEL[ $slot ]; }
@@ -176,16 +176,20 @@ class DBD_Instagram {
 		$d = new DateTime( '@' . (int) $tue ); $d->setTimezone( new DateTimeZone( self::TZ ) ); $d->setTime( 9, 0 );
 		if ( self::SLOTS[ $slot ] ) { $d->modify( '+' . self::SLOTS[ $slot ] . ' days' ); $d->setTime( isset( DBD_Tall::WEEKLY[ $slot ] ) ? 17 : 9, 0 ); }
 		if ( $slot === 'power' ) { $d->setTime( 17, 0 ); }  /* the Power Rankings: Tuesday at 5:00 PM (SCOPE §106) */
+		if ( $slot === DBD_Recap::SLOT ) { $d->setTime( 12, 0 ); }  /* the week in 90 seconds: Tuesday at noon (SCOPE §109) */
 		return $d->getTimestamp();
 	}
 
 	/** Week $n's posts: slot => the items it shows (the carousel, all of them with a square; a daily slot, its own item). Missing items leave their day out. */
 	public static function plan( $n ) {
-		if ( (int) $n > DBD_Pack::LAST_WEEK ) { return DBD_PoPosts::plan( $n ); }  /* a playoff week: its own posts, while the Playoffs switch is on (SCOPE §89) */
+		if ( (int) $n > DBD_Pack::LAST_WEEK ) {  /* a playoff week: its own posts, while the Playoffs switch is on (SCOPE §89), and its video (SCOPE §109) */
+			$p = DBD_PoPosts::plan( $n ); if ( $p && ( $v = DBD_Recap::planned( $n ) ) ) { $p[ DBD_Recap::SLOT ] = array( $v ); } return $p;
+		}
 		$items = array_values( array_filter( DBD_Pack::items( $n ), function ( $it ) { return ! empty( $it['sq'] ); } ) ); $by = array();
 		foreach ( $items as $it ) { $by[ $it['k'] ] = $it; }
 		$out = array(); if ( count( $items ) >= 2 ) { $out['carousel'] = $items; }
 		foreach ( DBD_Pack::board_items( $n ) as $sl => $b ) { $by[ $sl ] = $b; }  /* the season boards have their own times, never in the carousel */
+		if ( ( $v = DBD_Recap::planned( $n ) ) ) { $by[ DBD_Recap::SLOT ] = $v; }  /* the week in 90 seconds, once its video is here (SCOPE §109) */
 		foreach ( array_keys( self::SLOTS ) as $sl ) { if ( isset( $by[ $sl ] ) ) { $out[ $sl ] = array( $by[ $sl ] ); } }
 		return $out;
 	}
@@ -204,7 +208,7 @@ class DBD_Instagram {
 		$host = (string) preg_replace( '#^https?://(www\.)?#', '', untrailingslashit( home_url( '/' ) ) );
 		return 'Week ' . (int) $n . ' in ' . ( $words[ $c ] ?? (string) $c ) . " charts:\n\n" . implode( "\n", $lines ) . "\n\nFull charts: link in bio (" . $host . ")\n\n" . implode( ' ', array_slice( array_values( array_unique( $tags ) ), 0, 15 ) );
 	}
-	public static function caption( $n, $slot, $items ) { return $slot === 'carousel' ? self::carousel_caption( $n, $items ) : DBD_Pack::ig_caption( $items[0], true ); }
+	public static function caption( $n, $slot, $items ) { return $slot === 'carousel' ? self::carousel_caption( $n, $items ) : ( ! empty( $items[0]['igcap'] ) ? (string) $items[0]['igcap'] : DBD_Pack::ig_caption( $items[0], true ) ); }
 
 	public static function job( $key ) { $j = get_option( self::OPT_JOB . $key, null ); return is_array( $j ) ? $j : null; }
 	private static function job_set( $key, $fields ) { update_option( self::OPT_JOB . $key, array_merge( self::job( $key ) ?: array(), $fields ), false ); }
@@ -297,6 +301,8 @@ class DBD_Instagram {
 				}
 				foreach ( $kids as $k ) { $st = self::ready( $k ); if ( $st !== 'FINISHED' ) { return array( '', 'a slide isn’t ready (' . ( $st !== '' ? $st : 'no answer' ) . ')' ); } }
 				list( , $j, $err ) = self::api( 'POST', $uid . '/media', array( 'media_type' => 'CAROUSEL', 'children' => implode( ',', $kids ), 'caption' => $cap ) );
+			} elseif ( ! empty( $items[0]['video'] ) ) {  /* the week in 90 seconds as a Reel, also in the feed (SCOPE §109) */
+				list( , $j, $err ) = self::api( 'POST', $uid . '/media', array( 'media_type' => 'REELS', 'video_url' => (string) $items[0]['video'], 'caption' => $cap, 'share_to_feed' => 'true', 'thumb_offset' => '1500' ) );
 			} else {
 				list( , $j, $err ) = self::api( 'POST', $uid . '/media', array( 'image_url' => self::image( $n, $items[0] ), 'caption' => $cap ) );
 			}
@@ -377,7 +383,8 @@ class DBD_Instagram {
 	}
 	private static function retry( $key, $err ) {
 		$job = self::job( $key ) ?: array(); $t = (int) ( $job['tries'] ?? 0 ) + 1;
-		if ( $t < self::TRIES ) { self::job_set( $key, array( 'tries' => $t, 'state' => 'retrying: ' . $err ) ); wp_schedule_single_event( time() + self::RETRY, self::HOOK, array( $key ) ); return; }
+		$wait = strpos( $err, 'IN_PROGRESS' ) !== false ? 120 : self::RETRY;  /* a video still being processed is asked about again in two minutes (SCOPE §109) */
+		if ( $t < self::TRIES ) { self::job_set( $key, array( 'tries' => $t, 'state' => 'retrying: ' . $err ) ); wp_schedule_single_event( time() + $wait, self::HOOK, array( $key ) ); return; }
 		self::job_set( $key, array( 'tries' => $t, 'state' => 'failed: ' . $err ) );
 		$kp = self::parse( $key );
 		wp_mail( DBD_Email::test_to(), 'Down by Down: Instagram didn’t take ' . self::label( $kp[2] ?? 'carousel' ) . ' for Week ' . (int) ( $kp[1] ?? 0 ),

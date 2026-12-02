@@ -58,10 +58,10 @@ class DBD_X {
 	}
 
 	/** One call: array( HTTP code, JSON, error text ('' when fine) ). $c: the keys to sign with (the kept ones unless given). */
-	public static function call( $method, $path, $body = null, $query = array(), $c = null ) {
+	public static function call( $method, $path, $body = null, $query = array(), $c = null, $timeout = 30 ) {
 		$c = $c ?? self::conn(); if ( ! $c ) { return array( 0, array(), 'X isn’t connected.' ); }
 		$url = self::API . ltrim( $path, '/' ); $query = (array) $query;
-		$req = array( 'method' => $method, 'timeout' => 30, 'headers' => array( 'Authorization' => self::sign( $method, $url, $query, $c['ck'], $c['cs'], $c['at'], $c['as'] ) ) );
+		$req = array( 'method' => $method, 'timeout' => (int) $timeout, 'headers' => array( 'Authorization' => self::sign( $method, $url, $query, $c['ck'], $c['cs'], $c['at'], $c['as'] ) ) );
 		if ( $query ) { $url = add_query_arg( array_map( 'rawurlencode', $query ), $url ); }
 		if ( $body !== null ) { $req['headers']['Content-Type'] = 'application/json'; $req['body'] = wp_json_encode( $body ); }
 		$r = wp_remote_request( $url, $req );
@@ -137,6 +137,36 @@ class DBD_X {
 	}
 
 	/**
+	 * The week in 90 seconds uploaded to X (SCOPE §109): initialize, append in 3 MB pieces (base64 in JSON), finalize, then wait for X to
+	 * process it (up to about a minute). array( media ID or '', error ).
+	 */
+	private static function upload_video( $file ) {
+		if ( $file === '' || ! is_readable( $file ) ) { return array( '', 'the video file isn’t on the site' ); }
+		$size = (int) filesize( $file );
+		list( , $j, $err ) = self::call( 'POST', 'media/upload/initialize', array( 'media_type' => 'video/mp4', 'total_bytes' => $size, 'media_category' => 'tweet_video' ) );
+		$id = (string) ( $j['data']['id'] ?? '' ); if ( $err !== '' || $id === '' ) { return array( '', $err !== '' ? $err : 'X didn’t start the upload' ); }
+		$fh = fopen( $file, 'rb' ); if ( ! $fh ) { return array( '', 'the video file can’t be read' ); }
+		try {
+			for ( $i = 0; ! feof( $fh ); $i++ ) {
+				$chunk = (string) fread( $fh, 3145728 ); if ( $chunk === '' ) { break; }
+				list( , , $err ) = self::call( 'POST', 'media/upload/' . $id . '/append', array( 'media' => base64_encode( $chunk ), 'segment_index' => $i ), array(), null, 120 );
+				if ( $err !== '' ) { return array( '', $err ); }
+			}
+		} finally { fclose( $fh ); }
+		list( , $j, $err ) = self::call( 'POST', 'media/upload/' . $id . '/finalize', null, array(), null, 60 );
+		if ( $err !== '' ) { return array( '', $err ); }
+		$pi = $j['data']['processing_info'] ?? null;
+		for ( $k = 0; is_array( $pi ) && in_array( (string) ( $pi['state'] ?? '' ), array( 'pending', 'in_progress' ), true ) && $k < 12; $k++ ) {
+			call_user_func( DBD_Instagram::$wait, max( 1, min( 10, (int) ( $pi['check_after_secs'] ?? 5 ) ) ) );
+			list( , $j, $err ) = self::call( 'GET', 'media/upload', null, array( 'command' => 'STATUS', 'media_id' => $id ) );
+			if ( $err !== '' ) { return array( '', $err ); }
+			$pi = $j['data']['processing_info'] ?? null;
+		}
+		$st = is_array( $pi ) ? (string) ( $pi['state'] ?? '' ) : 'succeeded';
+		return $st === 'succeeded' ? array( $id, '' ) : array( '', 'X didn’t finish the video (' . ( $st !== '' ? $st : 'no answer' ) . ')' );
+	}
+
+	/**
 	 * One post that may have gone out before: array( post ID, error ). A record already tried ($p['tried']) is looked for among the latest
 	 * posts first; a new try is marked ($mark) before it's sent. A refusal as a repeat is looked for again, so it's taken as the post it repeats.
 	 * With the graphic on, $it's image goes with it; a retry within 12 hours reuses the upload rather than paying for another.
@@ -149,7 +179,10 @@ class DBD_X {
 			if ( $id !== '' ) { self::count_one(); return array( $id, '' ); }  /* it went out on that try, uncounted (its reply was lost), and X charged it */
 		}
 		$mid = ''; $mat = 0;
-		if ( $it && self::settings()['img'] ) {
+		if ( $it && ! empty( $it['video'] ) ) {  /* the week in 90 seconds always goes with its video (SCOPE §109) */
+			if ( ! empty( $p['mid'] ) && (int) ( $p['mid_at'] ?? 0 ) > time() - 12 * HOUR_IN_SECONDS ) { $mid = (string) $p['mid']; $mat = (int) $p['mid_at']; }
+			else { list( $mid, $merr ) = self::upload_video( (string) ( $it['vfile'] ?? '' ) ); if ( $merr !== '' ) { return array( '', $merr ); } $mat = time(); }
+		} elseif ( $it && self::settings()['img'] ) {
 			if ( ! empty( $p['mid'] ) && (int) ( $p['mid_at'] ?? 0 ) > time() - 12 * HOUR_IN_SECONDS ) { $mid = (string) $p['mid']; $mat = (int) $p['mid_at']; }
 			else { list( $mid, $merr ) = self::upload( $n, $it ); if ( $merr !== '' ) { return array( '', $merr ); } $mat = time(); }
 		}

@@ -47,7 +47,7 @@ class DBD_Bluesky {
 	/** One call: array( HTTP code, JSON, error text ('' when fine) ). A POST sends JSON, or raw bytes with their type; a GET its fields in the address. */
 	public static function call( $nsid, $body = array(), $jwt = '', $type = 'application/json', $method = 'POST' ) {
 		$h = array(); if ( $jwt !== '' ) { $h['Authorization'] = 'Bearer ' . $jwt; }
-		$req = array( 'method' => $method, 'timeout' => 30, 'headers' => $h ); $url = self::API . $nsid;
+		$req = array( 'method' => $method, 'timeout' => $method === 'GET' || $type === 'application/json' ? 30 : 120, 'headers' => $h ); $url = self::API . $nsid;  /* a video upload gets longer (SCOPE §109) */
 		if ( $method === 'GET' ) { $url = add_query_arg( array_map( 'rawurlencode', (array) $body ), $url ); }
 		else { $req['headers']['Content-Type'] = $type; $req['body'] = $type === 'application/json' ? wp_json_encode( $body ) : $body; }
 		$r = wp_remote_request( $url, $req );
@@ -129,6 +129,7 @@ class DBD_Bluesky {
 		if ( $thumb ) { $ext['thumb'] = $thumb; }
 		$r = array( '$type' => 'app.bsky.feed.post', 'text' => $t, 'createdAt' => gmdate( 'Y-m-d\TH:i:s.000\Z', (int) ( $now ?? time() ) ), 'langs' => array( 'en' ) );
 		if ( $f ) { $r['facets'] = $f; }
+		if ( $image && ! empty( $it['video'] ) ) { $r['embed'] = array( '$type' => 'app.bsky.embed.video', 'video' => $image, 'alt' => (string) ( $it['tl'] ?? '' ), 'aspectRatio' => array( 'width' => 1080, 'height' => 1920 ) ); return $r; }  /* the week in 90 seconds (SCOPE §109) */
 		$r['embed'] = $image ? array( '$type' => 'app.bsky.embed.images', 'images' => array( array( 'image' => $image, 'alt' => (string) ( $it['tl'] ?? $it['title'] ?? '' ), 'aspectRatio' => array( 'width' => DBD_Tall::W, 'height' => DBD_Tall::H ) ) ) )  /* the tall graphic (SCOPE §85); the link stays clickable through its facet */
 			: array( '$type' => 'app.bsky.embed.external', 'external' => $ext );
 		return $r;
@@ -193,7 +194,12 @@ class DBD_Bluesky {
 			if ( $gc !== 400 && $gc !== 404 ) { return array( null, 'Bluesky didn’t say whether the last try went out; try again in a minute' ); }
 		} else { $rkey = self::tid(); $save( $rkey ); }
 		$thumb = null; $image = null; $card = (string) ( $it['card'] ?? '' ); $kp = DBD_Instagram::parse( $key );
-		if ( $it && ( $kp || ! empty( $it['_file'] ) ) ) {  /* the tall graphic, when it's drawn and under Bluesky's limit (SCOPE §85); the link card otherwise. A player's share graphic comes as a file (SCOPE §103) */
+		if ( $it && ! empty( $it['video'] ) ) {  /* the week in 90 seconds: the MP4 itself, as the post's video (SCOPE §109) */
+			$vf = (string) ( $it['vfile'] ?? '' ); if ( $vf === '' || ! is_readable( $vf ) ) { return array( null, 'the video file isn’t on the site' ); }
+			list( , $bj, $err ) = self::authed( 'com.atproto.repo.uploadBlob', (string) file_get_contents( $vf ), 'video/mp4' );
+			if ( $err !== '' || empty( $bj['blob'] ) ) { return array( null, $err !== '' ? $err : 'Bluesky took no video' ); }
+			$image = $bj['blob']; $card = '';
+		} elseif ( $it && ( $kp || ! empty( $it['_file'] ) ) ) {  /* the tall graphic, when it's drawn and under Bluesky's limit (SCOPE §85); the link card otherwise. A player's share graphic comes as a file (SCOPE §103) */
 			$gf = ! empty( $it['_file'] ) ? (string) $it['_file'] : DBD_Tall::file( (int) $kp[1], $it );
 			if ( $gf !== '' && is_readable( $gf ) && filesize( $gf ) <= self::$max_blob ) {
 				list( , $bj, $err ) = self::authed( 'com.atproto.repo.uploadBlob', (string) file_get_contents( $gf ), 'image/jpeg' );

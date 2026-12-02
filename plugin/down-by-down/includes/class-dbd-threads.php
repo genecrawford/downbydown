@@ -142,7 +142,12 @@ class DBD_Threads {
 	 * as its preview card, as before. $pre: a thread reply's "1/5 ".
 	 */
 	public static function params( $n, $it, $pre = '' ) {
-		$img = DBD_Tall::url( $n, $it ); $link = DBD_Pack::share_link( $it );
+		$link = DBD_Pack::share_link( $it );
+		if ( ! empty( $it['video'] ) ) {  /* the week in 90 seconds: the video, its line and the weekly post's link (SCOPE §109) */
+			$room = self::MAX - mb_strlen( $link ) - 1; $t = $pre . (string) ( $it['tl'] ?? $it['title'] ?? '' ); if ( mb_strlen( $t ) > $room ) { $t = rtrim( mb_substr( $t, 0, $room - 1 ) ) . '…'; }
+			return array( 'media_type' => 'VIDEO', 'video_url' => (string) $it['video'], 'text' => $t . ' ' . $link );
+		}
+		$img = DBD_Tall::url( $n, $it );
 		if ( $img === '' ) { return array( 'media_type' => 'TEXT', 'text' => self::text( $it, $pre ), 'link_attachment' => $link ); }
 		$room = self::MAX - mb_strlen( $link ) - 1; $t = $pre . (string) ( $it['tl'] ?? $it['title'] ?? '' );
 		if ( mb_strlen( $t ) > $room ) { $t = rtrim( (string) preg_replace( '/\s+\S*$/u', '', mb_substr( $t, 0, $room - 1 ) ), ' ,;:' ) . '…'; }
@@ -296,7 +301,8 @@ class DBD_Threads {
 	}
 	private static function retry( $key, $err ) {
 		$job = self::job( $key ) ?: array(); $t = (int) ( $job['tries'] ?? 0 ) + 1;
-		if ( $t < DBD_Instagram::TRIES ) { self::job_set( $key, array( 'tries' => $t, 'state' => 'retrying: ' . $err, 'err' => $err ) ); wp_schedule_single_event( time() + DBD_Instagram::RETRY, self::HOOK, array( $key ) ); return; }
+		$wait = strpos( $err, 'IN_PROGRESS' ) !== false ? 120 : DBD_Instagram::RETRY;  /* a video still being processed is asked about again in two minutes (SCOPE §109) */
+		if ( $t < DBD_Instagram::TRIES ) { self::job_set( $key, array( 'tries' => $t, 'state' => 'retrying: ' . $err, 'err' => $err ) ); wp_schedule_single_event( time() + $wait, self::HOOK, array( $key ) ); return; }
 		self::job_set( $key, array( 'tries' => $t, 'state' => 'failed: ' . $err, 'err' => $err ) );
 		$kp = DBD_Instagram::parse( $key );
 		wp_mail( DBD_Email::test_to(), 'Down by Down: Threads didn’t take ' . self::label( $kp[2] ?? 'carousel' ) . ' for Week ' . (int) ( $kp[1] ?? 0 ),
