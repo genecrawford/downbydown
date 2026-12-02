@@ -83,18 +83,48 @@ class DBD_Power {
 				. '<td class="pr-n">' . esc_html( self::rec( $x ) ) . '</td><td class="pr-n pr-rt">' . esc_html( self::rating( $x['rating'] ) ) . '</td><td class="pr-n pr-wide">' . esc_html( $or ) . '</td><td class="pr-n pr-wide">' . esc_html( $dr ) . '</td><td class="pr-lg pr-wide">' . esc_html( $last ) . '</td></tr>';
 		}
 		$h .= '<section class="dbd-panel pr-panel"><div class="dbd-tw"><table class="pr-t"><thead><tr><th class="pr-n">#</th><th><span class="screen-reader-text">Move</span></th><th>Team</th><th class="pr-n">Record</th><th class="pr-n">Rating</th><th class="pr-n pr-wide">Offense</th><th class="pr-n pr-wide">Defense</th><th class="pr-wide">Last game</th></tr></thead><tbody>' . $rows . '</tbody></table></div></section>';
-		return $h . self::how();
+		return $h . self::how( $n );
 	}
 
-	/** How the rankings work, in plain words: the formula, step by step. */
-	public static function how() {
-		return '<section class="dbd-panel pr-how" id="how"><h2>How the rankings work</h2><ol>'
-			. '<li><b>Every play is scored.</b> EPA, expected points added, measures how much each play changed a team’s chance to score. A 12-yard gain on 3rd and 10 is worth more than the same 12 yards on 1st and 10.</li>'
-			. '<li><b>Every game gets one number:</b> the offense’s EPA a play minus the EPA a play its defense allowed.</li>'
-			. '<li><b>Who you played matters.</b> Each game counts for more against a good team and less against a bad one, using the opponent’s own rating.</li>'
-			. '<li><b>Recent games count more.</b> Each week older counts 8% less, so a game two months ago counts about half as much as last week’s.</li>'
-			. '<li><b>Winning still counts.</b> A team’s record adds up to 10 points if it’s unbeaten and takes away up to 10 if it hasn’t won.</li>'
-			. '</ol><p>The rating is how many points better than an average team a club plays every 100 snaps, plus its record’s points. A tie goes to the better record. Nobody moves a team by hand: the same formula runs every week, and once a week’s rankings are published they don’t change.</p></section>';
+	/** The five steps, as the page's tiles say them. */
+	const STEPS = array(
+		array( 'Every play is scored', 'EPA, expected points added, measures how much each play changed a team’s chance to score. A 12-yard gain on 3rd and 10 is worth more than the same 12 yards on 1st and 10.' ),
+		array( 'Every game gets one number', 'The offense’s EPA a play minus the EPA a play its defense allowed.' ),
+		array( 'Who you played matters', 'Each game counts for more against a good team and less against a bad one, using the opponent’s own rating.' ),
+		array( 'Recent games count more', 'Each week older counts 8% less, so a game two months ago counts about half as much as last week’s.' ),
+		array( 'Winning still counts', 'A team’s record adds up to 10 points if it’s unbeaten and takes away up to 10 if it hasn’t won.' ),
+	);
+	const DECAY = 0.92; const RECORD = 20;
+
+	/** The record's points in a rating: (win percentage − .500) × 20, to one decimal. */
+	public static function record_points( $x ) { $g = (int) $x['w'] + (int) $x['l'] + (int) $x['ties']; return $g ? round( ( ( (int) $x['w'] + (int) $x['ties'] / 2 ) / $g - 0.5 ) * self::RECORD, 1 ) : 0.0; }
+
+	/**
+	 * How the rankings work (mock v81): the five steps as tiles, the math for week $n's No. 1 (its play-by-play part, its record's part,
+	 * the rating; the parts add up to the rating as shown), how much each past week counts on the field's green, and the closing line.
+	 */
+	public static function how( $n = 0 ) {
+		$tiles = '';
+		foreach ( self::STEPS as $i => $s ) { $tiles .= '<div class="pr-st"><div class="pr-sn">' . sprintf( '%02d', $i + 1 ) . '</div><h3>' . esc_html( $s[0] ) . '</h3><p>' . esc_html( $s[1] ) . '</p></div>'; }
+		$math = '';
+		$B = $n ? self::board( $n ) : array();
+		if ( $B ) {
+			$x = $B[0]; $T = DBD_Data::team( $x['t'] ); $rp = self::record_points( $x ); $play = round( (float) $x['rating'] - $rp, 1 );
+			$mark = DBD_Data::logos() && DBD_Data::logo( $x['t'] ) ? '<img src="' . esc_url( DBD_Data::logo( $x['t'] ) ) . '" alt="" width="44" height="44" loading="lazy" decoding="async">' : DBD_Marks::tile( $x['t'], 44 );
+			$math = '<div class="pr-box"><div class="pr-lab">The math for Week ' . (int) $n . '’s No. 1</div>'
+				. '<div class="pr-eqh">' . $mark . '<div><b>' . esc_html( (string) ( $T['name'] ?? $x['t'] ) ) . '</b><small>' . esc_html( self::rec( $x ) . ' · 1st in the Week ' . (int) $n . ' rankings' ) . '</small></div></div>'
+				. '<div class="pr-eq"><div class="pr-term"><div class="v">' . esc_html( self::rating( $play ) ) . '</div><div class="w">Play by play, against who they played, recent weeks first</div></div><div class="pr-op" aria-hidden="true">+</div>'
+				. '<div class="pr-term"><div class="v">' . esc_html( self::rating( $rp ) ) . '</div><div class="w">Their ' . esc_html( self::rec( $x ) ) . ' record</div></div><div class="pr-op" aria-hidden="true">=</div>'
+				. '<div class="pr-term tot"><div class="v">' . esc_html( self::rating( $x['rating'] ) ) . '</div><div class="w">Their rating</div></div></div></div>';
+		}
+		$bars = '';
+		for ( $k = 0; $k < 12; $k++ ) { $w = (int) round( pow( self::DECAY, $k ) * 100 ); $bars .= '<div class="pr-wk' . ( $k ? '' : ' now' ) . '"><span class="bv">' . $w . '%</span><span class="col"><i style="height:' . $w . '%"></i></span><span class="bl">' . ( $k ? $k : 'Last week' ) . '</span></div>'; }
+		$chart = '<div class="pr-chart" role="img" aria-label="How much each week counts: last week in full, each week older 8% less, about half eight weeks ago"><div class="pr-lab">How much each week counts</div><div class="pr-bars">' . $bars . '</div><p class="cap">Weeks ago, across the bottom. Last week counts in full; eight weeks ago, about half.</p></div>';
+		return '<section class="dbd-panel pr-how" id="how"><div class="pr-hh"><h2>How the rankings work</h2><span class="dbd-badge">One formula · every Tuesday</span></div><div class="pr-hin">'
+			. '<div class="pr-steps">' . $tiles . '</div>'
+			. '<div class="pr-two' . ( $math === '' ? ' one' : '' ) . '">' . $math . $chart . '</div>'
+			. '<p class="pr-foot">The rating is how many points better than an average team a club plays every 100 snaps, plus its record’s points. A tie goes to the better record. Nobody moves a team by hand: the same formula runs every week, and once a week’s rankings are published they don’t change.</p>'
+			. '</div></section>';
 	}
 
 	/* ------------------------------------------------------------------ elsewhere: the weekly post, the team page */
