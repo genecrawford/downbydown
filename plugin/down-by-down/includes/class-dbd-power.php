@@ -3,8 +3,8 @@
  * Down by Down Power Rankings (SCOPE §106). A pure formula, worked out by tools/build_rankings.py into rankings.json, one ranking per
  * finished week; this class shows it. A week's ranking goes up with that week's weekly post (the Tuesday after its last game, 8:00 AM
  * Eastern) and the build freezes it then, so the moves are against what people saw the week before.
- *   - The page, /power-rankings/ (the newest published week) and /power-rankings/week/N/: the season so far (the week's top 15, rank
- *     by week, §107), 1–32 with the move, record, rating, the offense and defense EPA ranks through that week, and the last game, then
+ *   - The page, /power-rankings/ (the newest published week) and /power-rankings/week/N/: the season so far (the week's top 10, rank
+ *     by week, and any other team added, §107/§108), 1–32 with the move, record, rating, the offense and defense EPA ranks through that week, and the last game, then
  *     "How the rankings work".
  *   - The weekly post's Power Rankings section, the team page's header line, the Share pack's Tuesday 5:00 PM post and Share rankings.
  */
@@ -88,56 +88,63 @@ class DBD_Power {
 		return $h . self::how( $n );
 	}
 
-	/* ------------------------------------------------------------------ The season so far (SCOPE §107) */
-	const SEASON_TOP = 15;
-	/** The two drawings: wide (desktop) and narrow (phone), each its own viewBox so the type stays readable. */
+	/* ------------------------------------------------------------------ The season so far (SCOPE §107, §108) */
+	const SEASON_TOP = 10;
+	/** The two drawings: wide (desktop) and narrow (phone), each its own viewBox so the type stays readable. gap: the least room between two end labels. */
 	const SEASON_DRAW = array(
-		'w' => array( 'W' => 760, 'ml' => 34, 'mr' => 86, 'mt' => 14, 'mb' => 30, 'step' => 20, 'low' => 5.5, 'logo' => 16, 'fs' => 12, 'dot' => 4.5 ),
-		'n' => array( 'W' => 360, 'ml' => 26, 'mr' => 62, 'mt' => 12, 'mb' => 26, 'step' => 17, 'low' => 4.5, 'logo' => 13, 'fs' => 11, 'dot' => 3.5 ),
+		'w' => array( 'W' => 760, 'ml' => 34, 'mr' => 86, 'mt' => 14, 'mb' => 30, 'step' => 22, 'low' => 7.5, 'logo' => 16, 'fs' => 12, 'dot' => 4.5, 'gap' => 18 ),
+		'n' => array( 'W' => 360, 'ml' => 26, 'mr' => 62, 'mt' => 12, 'mb' => 26, 'step' => 19, 'low' => 6, 'logo' => 13, 'fs' => 11, 'dot' => 3.5, 'gap' => 15 ),
 	);
 
 	/**
-	 * Week $n's top 15 and their rank in every published week up to $n, as a bump chart above the table (mock v82b). Drawn here as SVG;
-	 * assets/power.js only follows a team on a tap and shows a week's rank, rating and record on hover. Ranks 1–15 get most of the
-	 * height and 16–32 are squeezed below. Weeks 1–18 stay on the axis, so the weeks still to come are room for the season to fill in.
+	 * Week $n's top 10 and their rank in every published week up to $n, as a bump chart above the table (mock v83). All 32 are drawn;
+	 * 11 to 32 stay hidden until someone picks one from "Add a team…" (assets/power.js), which shows its line dashed, gives it a button
+	 * with an × and follows it. Ranks 1–10 get most of the height and 11–32 are squeezed below. Weeks 1–18 stay on the axis.
 	 */
 	public static function season( $n ) {
-		$n = (int) $n; $top = array_slice( self::board( $n ), 0, self::SEASON_TOP ); if ( ! $top ) { return ''; }
+		$n = (int) $n; $all = self::board( $n ); if ( ! $all ) { return ''; } $K = self::SEASON_TOP;
 		$weeks = array_values( array_filter( self::weeks(), function ( $w ) use ( $n ) { return $w <= $n; } ) ); if ( ! in_array( $n, $weeks, true ) ) { $weeks[] = $n; }
 		$at = array(); foreach ( $weeks as $w ) { foreach ( self::board( $w ) as $x ) { $at[ $x['t'] ][ $w ] = $x; } }
-		$logos = DBD_Data::logos(); $btns = ''; $draw = '';
-		foreach ( $top as $i => $x ) {
-			$T = DBD_Data::team( $x['t'] ); $lg = $logos ? DBD_Data::logo( $x['t'] ) : '';
-			$btns .= '<button type="button" data-t="' . esc_attr( $x['t'] ) . '" aria-pressed="' . ( $i ? 'false' : 'true' ) . '" title="' . esc_attr( (string) ( $T['name'] ?? $x['t'] ) ) . '">'
-				. ( $lg ? '<img src="' . esc_url( $lg ) . '" alt="" width="22" height="22" loading="lazy" decoding="async">' : '' ) . '<span>' . esc_html( $x['t'] ) . '</span><b>' . ( $i + 1 ) . '</b></button>';
+		$logos = DBD_Data::logos(); $btns = ''; $opts = ''; $draw = '';
+		foreach ( $all as $i => $x ) {
+			$T = DBD_Data::team( $x['t'] ); $lg = $logos ? DBD_Data::logo( $x['t'] ) : ''; $nm = (string) ( $T['name'] ?? $x['t'] );
+			if ( $i < $K ) {
+				$btns .= '<button type="button" data-t="' . esc_attr( $x['t'] ) . '" aria-pressed="' . ( $i ? 'false' : 'true' ) . '" title="' . esc_attr( $nm ) . '">'
+					. ( $lg ? '<img src="' . esc_url( $lg ) . '" alt="" width="22" height="22" loading="lazy" decoding="async">' : '' ) . '<span>' . esc_html( $x['t'] ) . '</span><b>' . ( $i + 1 ) . '</b></button>';
+			} else {
+				$opts .= '<option value="' . esc_attr( $x['t'] ) . '">' . esc_html( ( $i + 1 ) . ' ' . $nm ) . '</option>';
+			}
 		}
-		foreach ( self::SEASON_DRAW as $cls => $g ) { $draw .= self::season_svg( $cls, $g, $n, $top, $at, $logos ); }
-		return '<section class="dbd-panel pr-ss" id="season"><div class="pr-ss-h"><h2>The season so far</h2><p>Week ' . $n . '’s top ' . count( $top ) . ', and where they ranked every week</p></div>'
-			. '<div class="pr-ss-t">' . $btns . '</div><div class="pr-ss-c">' . $draw . '<div class="pr-ss-tip" hidden></div></div></section>';
+		foreach ( self::SEASON_DRAW as $cls => $g ) { $draw .= self::season_svg( $cls, $g, $n, $all, $at, $logos ); }
+		$sel = $opts ? '<option value="">Add a team…</option>' . $opts : '';
+		return '<section class="dbd-panel pr-ss" id="season"><div class="pr-ss-h"><h2>The season so far</h2><p>Week ' . $n . '’s top ' . min( $K, count( $all ) ) . ', and where they ranked every week.' . ( $sel ? ' Add any other team.' : '' ) . '</p></div>'
+			. '<div class="pr-ss-t">' . $btns . ( $sel ? '<label class="pr-ss-add"><span class="screen-reader-text">Add a team to the chart</span><select>' . $sel . '</select></label>' : '' ) . '</div>'
+			. ( $sel ? '<div class="pr-ss-addm"><select aria-label="Add a team to the chart">' . $sel . '</select></div>' : '' )
+			. '<div class="pr-ss-c">' . $draw . '<div class="pr-ss-tip" hidden></div></div></section>';
 	}
 
-	private static function season_svg( $cls, $g, $n, $top, $at, $logos ) {
+	private static function season_svg( $cls, $g, $n, $all, $at, $logos ) {
 		$N = self::LAST_WEEK; $K = self::SEASON_TOP; $W = $g['W']; $ml = $g['ml']; $mr = $g['mr'];
 		$y = function ( $r ) use ( $g, $K ) { $r = (int) $r; return round( $g['mt'] + ( $r <= $K ? ( $r - 1 ) * $g['step'] : ( $K - 1 ) * $g['step'] + ( $r - $K ) * $g['low'] ), 1 ); };
 		$x = function ( $w ) use ( $W, $ml, $mr, $N ) { return round( $ml + ( $w - 1 ) * ( $W - $ml - $mr ) / ( $N - 1 ), 1 ); };
 		$H = (int) round( $y( 32 ) + $g['mb'] );
-		$s = '<svg class="pr-ss-' . $cls . '" viewBox="0 0 ' . $W . ' ' . $H . '" data-g="' . $W . ',' . $ml . ',' . $mr . '" role="img" aria-label="' . esc_attr( 'Week ' . $n . '’s top ' . count( $top ) . ' teams and their rank in every week so far' ) . '">'
+		$s = '<svg class="pr-ss-' . $cls . '" viewBox="0 0 ' . $W . ' ' . $H . '" data-g="' . implode( ',', array( $W, $ml, $mr, $g['mt'], $g['step'], $g['low'], $K, $g['gap'], $g['logo'], $g['fs'], $H ) ) . '" role="img" aria-label="' . esc_attr( 'Week ' . $n . '’s top ' . min( $K, count( $all ) ) . ' teams and their rank in every week so far' ) . '">'
 			. '<rect class="band" x="' . ( $ml - 6 ) . '" y="' . ( $y( 1 ) - $g['step'] / 2 ) . '" width="' . ( $W - $ml - $mr + 12 ) . '" height="' . ( $y( $K ) - $y( 1 ) + $g['step'] ) . '" rx="3"/>';
-		foreach ( array( 1, 5, 10, 15, 32 ) as $r ) { $s .= '<line class="gl" x1="' . ( $ml - 6 ) . '" x2="' . ( $W - $mr + 6 ) . '" y1="' . $y( $r ) . '" y2="' . $y( $r ) . '"/><text class="ax" x="' . ( $ml - 10 ) . '" y="' . ( $y( $r ) + 4 ) . '" text-anchor="end">' . $r . '</text>'; }
+		foreach ( array( 1, 5, 10, 20, 32 ) as $r ) { $s .= '<line class="gl" x1="' . ( $ml - 6 ) . '" x2="' . ( $W - $mr + 6 ) . '" y1="' . $y( $r ) . '" y2="' . $y( $r ) . '"/><text class="ax" x="' . ( $ml - 10 ) . '" y="' . ( $y( $r ) + 4 ) . '" text-anchor="end">' . $r . '</text>'; }
 		for ( $w = 1; $w <= $N; $w++ ) { if ( $cls === 'w' || ( $w % 2 === 1 && $w < $N - 1 ) || $w === $N ) { $s .= '<text class="ax" x="' . $x( $w ) . '" y="' . ( $H - 8 ) . '" text-anchor="middle">' . $w . '</text>'; } }
 		$s .= '<text class="ax" x="' . ( $ml - 10 ) . '" y="' . ( $H - 8 ) . '" text-anchor="end">Wk</text>';
-		if ( $N - $n >= ( $cls === 'w' ? 4 : 3 ) ) { $s .= '<text class="fut" x="' . round( ( $x( $n + 1 ) + $x( $N ) ) / 2, 1 ) . '" y="' . ( $y( 8 ) + 4 ) . '" text-anchor="middle">' . ( $cls === 'w' ? 'Weeks ' . ( $n + 1 ) . '–' . $N . ' to come' : 'To come' ) . '</text>'; }
+		if ( $N - $n >= ( $cls === 'w' ? 4 : 3 ) ) { $s .= '<text class="fut" x="' . round( ( $x( $n + 1 ) + $x( $N ) ) / 2, 1 ) . '" y="' . ( $y( 6 ) + 4 ) . '" text-anchor="middle">' . ( $cls === 'w' ? 'Weeks ' . ( $n + 1 ) . '–' . $N . ' to come' : 'To come' ) . '</text>'; }
 		$s .= '<g class="tms">';
-		$order = range( 1, count( $top ) - 1 ); $order[] = 0;  /* No. 1 drawn last, on top */
-		if ( count( $top ) === 1 ) { $order = array( 0 ); }
+		$order = array_keys( $all ); array_shift( $order ); $order[] = 0;  /* No. 1 drawn last, on top */
 		foreach ( $order as $i ) {
-			$t = $top[ $i ]['t']; $T = DBD_Data::team( $t ); $pts = array(); $dots = '';
+			$t = $all[ $i ]['t']; $T = DBD_Data::team( $t ); $pts = array(); $dots = '';
 			foreach ( (array) ( $at[ $t ] ?? array() ) as $w => $z ) {
 				$pts[] = $x( $w ) . ',' . $y( $z['rank'] );
 				$dots .= '<circle class="dot" cx="' . $x( $w ) . '" cy="' . $y( $z['rank'] ) . '" r="' . $g['dot'] . '" data-w="' . (int) $w . '" data-r="' . esc_attr( DBD_Grades::ordinal( (int) $z['rank'] ) ) . '" data-v="' . esc_attr( self::rating( $z['rating'] ) ) . '" data-c="' . esc_attr( self::rec( $z ) ) . '"/>';
 			}
 			$pl = implode( ' ', $pts ); $ly = $y( $i + 1 ); $lg = $logos ? DBD_Data::logo( $t ) : '';
-			$s .= '<g class="tm' . ( $i ? '' : ' on' ) . '" data-t="' . esc_attr( $t ) . '" data-n="' . esc_attr( (string) ( $T['name'] ?? $t ) ) . '"><polyline class="ln" points="' . $pl . '"/><polyline class="hl" points="' . $pl . '"/>' . $dots
+			$s .= '<g class="tm' . ( $i ? '' : ' on' ) . ( $i >= $K ? ' x' : '' ) . '" data-t="' . esc_attr( $t ) . '" data-k="' . ( $i + 1 ) . '" data-n="' . esc_attr( (string) ( $T['name'] ?? $t ) ) . '"' . ( $lg ? ' data-l="' . esc_url( $lg ) . '"' : '' ) . '>'
+				. '<polyline class="ln" points="' . $pl . '"/><polyline class="hl" points="' . $pl . '"/>' . $dots
 				. ( $lg ? '<image href="' . esc_url( $lg ) . '" x="' . ( $W - $mr + 8 ) . '" y="' . ( $ly - $g['logo'] / 2 ) . '" width="' . $g['logo'] . '" height="' . $g['logo'] . '"/>' : '' )
 				. '<text class="end" x="' . ( $W - $mr + ( $lg ? 11 + $g['logo'] : 8 ) ) . '" y="' . round( $ly + $g['fs'] / 3, 1 ) . '">' . ( $i + 1 ) . ' ' . esc_html( $t ) . '</text></g>';
 		}
