@@ -38,7 +38,7 @@ svg text{font-family:Barlow;font-weight:700}
 .ub .unit{font:500 28px Plex;color:var(--mut)}
 .lg{display:flex;gap:30px;align-items:center}.lg .s{font:800 90px Tourney;color:var(--mut)}.lg .s.w{color:var(--red)}.lg .at{font:700 50px Barlow;color:var(--mut)}
 </style></head><body>
-<div id="hd"><img src="../../plugin/down-by-down/assets/card-logo.png" alt=""><span id="hdt"></span></div>
+<div id="hd"><img src="logo.png" alt=""><span id="hdt"></span></div>
 <div id="stage"></div>
 <div id="cap"></div><div id="bar"></div>
 <script>
@@ -136,7 +136,7 @@ SC.next=(el,s)=>{
   const a=s.away?$(`<div class="ab" style="left:60px;top:120px;width:960px;text-align:center"><div class="lab" style="color:var(--red)">Next up</div>
     <div style="display:flex;justify-content:center;align-items:center;gap:50px;margin-top:70px">${logo(s.away,300)}<span style="font:700 70px Barlow;color:var(--mut)">AT</span>${logo(s.home,300)}</div>
     <div style="font:700 96px/1 Barlow;text-transform:uppercase;margin-top:60px">${esc(s.an)} at ${esc(s.hn)}</div><div style="font:600 46px Plex;color:var(--mut);margin-top:24px">${esc(s.when)}</div></div>`):null;
-  const b=$(`<div class="ab" style="left:60px;top:360px;width:960px;text-align:center;opacity:0"><img src="../../plugin/down-by-down/assets/card-logo.png" style="width:860px"><div style="font:700 84px Barlow;letter-spacing:.04em;margin-top:70px">downbydown.com</div><div style="font:600 44px Plex;color:var(--mut);margin-top:20px">Every NFL snap, drawn on the field.</div></div>`);
+  const b=$(`<div class="ab" style="left:60px;top:360px;width:960px;text-align:center;opacity:0"><img src="logo.png" style="width:860px"><div style="font:700 84px Barlow;letter-spacing:.04em;margin-top:70px">downbydown.com</div><div style="font:600 44px Plex;color:var(--mut);margin-top:20px">Every NFL snap, drawn on the field.</div></div>`);
   if(a)el.append(a);el.append(b);const Te=a?cue(s,s.cue):0;
   return u=>{if(a){appear(a,u,0,40,.5);if(u>Te)a.style.opacity=1-ease((u-Te)/.5)}if(u>Te||!a)appear(b,u,a?Te+.3:.2,40,.6)};
 };

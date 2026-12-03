@@ -32,7 +32,6 @@ jobs:
           sparse-checkout: |
             tools/recap
             plugin/down-by-down/assets/fonts
-            plugin/down-by-down/assets/card-logo.png
           sparse-checkout-cone-mode: false
 
       - uses: actions/setup-node@v4
