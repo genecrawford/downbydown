@@ -4222,3 +4222,16 @@ Gene: a narrated, animated recap of each week for the social channels instead of
 **The schedule:** `dbd_synced` books the start at the weekly post's time (Tuesday 8:00 ET, +2 min); the dispatch retries every 10 minutes up to six times, then emails. The files land in `uploads/dbd-recap/` (MP4 magic, JPEG magic and a plain-text .srt checked); the newest 4 weeks stay and older files are deleted. A video that arrives by 11:59 PM Tuesday joins the Share pack as slot `video` at 12:00 PM ET on all four networks (Instagram Reel, Threads video, Bluesky `app.bsky.embed.video`, X chunked upload); later than that it isn't planned, and `dbd_recap_late` emails at the cutoff. The Share pack's video panel has the player, Download video and captions, the status line and Make it now/again.
 
 **Setup:** GitHub secret `SPEECHIFY_KEY` (added from `~/.speechify_key`). Week 12's cutoff had passed at deploy (2026-12-02), so the first video is Week 13 on Tuesday, December 8.
+
+## §110 The week in review on YouTube (2.68.0; scoped 2026-12-02, `mockup-v85/`; all decided)
+
+Gene: a weekly widescreen version of about 4 to 5 minutes for YouTube; the top games in depth; upload by hand first, automatic upload later (after Google's API audit). Built as scoped in `mockup-v85/scope.md`.
+
+**The script** (`DBD_RecapYT::script( $n )`, `POST /dbd/v1/recap/yt?week=N` behind the sync token): the short's script (§109) with the long parts put in. The open adds the chapter list; five games (the post's lede first, then by drama; every game when there are six or fewer) each get a game scene (the score, its notes, the winner's chance play by play with up to three deciding plays numbered) and a scene a play (the situation, the play drawn on the field from the plays file row, the play-by-play line, the chance before and after). The deciding plays are the winner's biggest moves in the win-chance record, kneels, spikes, timeouts and No Play left out, shown in game order. Then around the league (every other game, up to four named), players of the week, Power Rankings and next up. Every scene that starts a chapter carries `ch`.
+
+**The render:** the same workflow and script as the short with `kind=yt`: 1920 x 1080, `tools/recap/scenes-yt.html`, a 14-second end hold for YouTube's end screen, no captions on the picture (the srt goes up as closed captions), a 1280 x 720 thumbnail from `thumb()`, and the chapter times. The MP4 goes back in 4 MB parts (`/recap/yt/part`, then `/recap/yt/video` joins them), since the host's upload limit is unknown.
+
+**The schedule:** `dbd_synced` books it at the weekly post's time + 7 minutes. Files in `uploads/dbd-recap/` beside the short's, pruned with them (newest 4 weeks).
+
+**The Share pack:** a YouTube entry under Also ready (regular season and playoffs) with the video, Download video / thumbnail / captions, Make it now / again, and the YouTube title and description to copy. Nothing posts on its own. Custom thumbnails need the channel's phone verification in YouTube Studio.
+

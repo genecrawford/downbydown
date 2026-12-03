@@ -85,7 +85,15 @@ function dbd_share_extras( $n ) {
 		foreach ( array_keys( dbd_share_nets() ) as $net ) { $st[ $net ] = dbd_share_state( $key, $net, 0, 'extra' ); }
 		$out[] = array( 'slot' => $k, 'name' => (string) $it['h'], 't' => 0, 'day' => -1, 'eve' => false, 'items' => array( $it ), 'it' => $it, 'pic' => DBD_Tall::preview( $n, $it ), 'st' => $st );
 	}
+	/* the week in review for YouTube (SCOPE §110): uploaded by hand, so it sits here rather than on the calendar */
+	if ( (int) $n <= DBD_Pack::LAST_WEEK && ( DBD_RecapYT::state( $n ) || (int) $n === DBD_Recap::week_now() ) ) { $out[] = dbd_share_yt_post( $n ); }
 	return $out;
+}
+/** The YouTube video as a card and panel entry: no networks of its own (st is empty), 'yt' set. */
+function dbd_share_yt_post( $n, $slot = null ) {
+	$it = DBD_RecapYT::item( $n );
+	return array( 'n' => (int) $n, 'slot' => $slot ?? DBD_RecapYT::SLOT, 'yt' => true, 'name' => DBD_RecapYT::NAME, 't' => 0, 'day' => -1, 'eve' => false, 'items' => $it ? array( $it ) : array(), 'it' => $it,
+		'pic' => $it ? (string) $it['thumb'] : '', 'st' => array(), 'wait' => '' );
 }
 
 /** The week after the newest pack, when it's a regular-season week with games on the schedule: its calendar shows before it finishes. */
@@ -199,6 +207,7 @@ function dbd_pack_texts( $it, $pre = '' ) {
 /* ------------------------------------------------------------------ the Schedule view */
 
 function dbd_share_marks( $p ) {
+	if ( ! empty( $p['yt'] ) ) { return '<span class="sp-marks"><span class="sp-m idle" title="YouTube: upload it by hand">YT</span></span>'; }
 	$o = '<span class="sp-marks">';
 	foreach ( dbd_share_nets() as $k => $N ) { $o .= '<span class="sp-m ' . esc_attr( $p['st'][ $k ]['class'] ) . '" title="' . esc_attr( $N[0] . ': ' . $p['st'][ $k ]['line'] ) . '">' . esc_html( $N[1] ) . '</span>'; }
 	return $o . '</span>';
@@ -206,7 +215,7 @@ function dbd_share_marks( $p ) {
 
 /** A post's card: a link to its panel, so it works without JavaScript too. */
 function dbd_share_card( $p, $on, $place = true ) {
-	$words = array(); foreach ( dbd_share_nets() as $k => $N ) { $words[] = $N[0] . ' ' . $p['st'][ $k ]['word']; }
+	$words = array(); foreach ( dbd_share_nets() as $k => $N ) { if ( isset( $p['st'][ $k ] ) ) { $words[] = $N[0] . ' ' . $p['st'][ $k ]['word']; } } if ( ! empty( $p['yt'] ) ) { $words[] = 'YouTube, upload it by hand'; }
 	$aria = ( $p['t'] ? dbd_share_et( $p['t'], 'l g:i A' ) . ', ' : '' ) . $p['name'] . '. ' . implode( ', ', $words );
 	$img = $p['pic'] !== '' ? '<span class="sp-thumb"><img src="' . esc_url( $p['pic'] ) . '" width="1080" height="1350" alt="" loading="lazy"></span>' : '<span class="sp-thumb empty">After the games</span>';
 	$style = $place ? ' style="--c:' . (int) ( $p['day'] + 2 ) . ';--r:' . (int) ( $p['r'] ?? ( $p['eve'] ? 3 : 2 ) ) . '"' : '';
@@ -266,7 +275,29 @@ function dbd_share_video( $n, $p, $on ) {
 	return $o . '</div></section>';
 }
 
+/** The week in review for YouTube's panel (SCOPE §110): the video and its files to download, the title and description to copy, how its render went, and Make it again. */
+function dbd_share_yt( $n, $p, $on ) {
+	$it = $p['it']; list( $dot, $line ) = DBD_RecapYT::line( $n ); $s = DBD_RecapYT::state( $n ); $nm = 'down-by-down-' . DBD_Recap::key( $n ) . '-youtube';
+	if ( $it ) {
+		$fig = '<video class="sp-vid wide" controls preload="none" playsinline width="1920" height="1080" poster="' . esc_url( $it['thumb'] ) . '" src="' . esc_url( $it['video'] ) . '"></video>'
+			. '<p class="sp-dl"><a href="' . esc_url( $it['video'] ) . '" download="' . esc_attr( $nm . '.mp4' ) . '">Download video</a>'
+			. ( $it['thumb'] !== '' ? '<a href="' . esc_url( $it['thumb'] ) . '" download="' . esc_attr( $nm . '.jpg' ) . '">Download thumbnail</a>' : '' )
+			. ( $it['srt'] !== '' ? '<a href="' . esc_url( $it['srt'] ) . '" download="' . esc_attr( $nm . '.srt' ) . '">Download captions</a>' : '' ) . '</p>';
+	} else { $fig = '<div class="sp-noimg">The video appears here once it’s made.</div>'; }
+	$st = (string) ( $s['state'] ?? '' ); $busy = ( $st === 'started' && time() - (int) ( $s['started_at'] ?? 0 ) < 2700 ) || DBD_RecapYT::remaking( $n );
+	$make = $busy ? '' : '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="sp-make"><input type="hidden" name="action" value="dbd_recap_yt_make"><input type="hidden" name="week" value="' . (int) $n . '">'
+		. wp_nonce_field( 'dbd_recap_yt_make_' . (int) $n, '_wpnonce', true, false ) . '<button class="button">' . esc_html( $it ? 'Make it again' : 'Make it now' ) . '</button></form>';
+	$o = '<section class="sp-d' . ( $on ? ' on' : '' ) . '" id="sp-' . esc_attr( $p['slot'] ) . '" data-slot="' . esc_attr( $p['slot'] ) . '" aria-label="' . esc_attr( $p['name'] ) . '"><figure>' . $fig . '</figure><div class="sp-dm">'
+		. '<p class="sp-when">Upload it by hand</p><h3>' . esc_html( $p['name'] ) . '</h3>'
+		. '<p class="sp-tk">' . esc_html( $it ? 'About five minutes, widescreen, with chapters. On YouTube: upload the video, then add the thumbnail and the captions file, and paste the title and description.'
+			: 'The week in about five minutes, widescreen, for YouTube. It’s made when the weekly post goes out.' ) . '</p>'
+		. '<p class="sp-rc"><span class="dbd-dot ' . esc_attr( $dot ) . '"></span>' . esc_html( $line ) . '</p>' . $make;
+	if ( $it ) { $o .= dbd_pack_field( 'YouTube title', $it['title'] ) . dbd_pack_field( 'YouTube description', $it['desc'], false, 9 ); }
+	return $o . '</div></section>';
+}
+
 function dbd_share_detail( $n, $p, $on, $ready ) {
+	if ( ! empty( $p['yt'] ) ) { return dbd_share_yt( $n, $p, $on ); }
 	if ( $p['slot'] === DBD_Recap::SLOT || ! empty( $p['vid'] ) ) { return dbd_share_video( $n, $p, $on ); }
 	$it = $p['it']; $slot = $p['slot']; $car = $slot === 'carousel';
 	if ( $it && $p['pic'] !== '' ) {
@@ -339,6 +370,7 @@ function dbd_share_po_posts() {
 		foreach ( dbd_share_nets() as $net => $N ) { $c = $N[2]; $st[ $net ] = ! $on && ! $c::job( $key ) ? array( 'class' => 'idle', 'word' => 'Off', 'line' => 'The Playoffs switch is off', 'link' => '', 'again' => '', 'at' => 0 ) : dbd_share_state( $key, $net, $t, 'week' ); }
 		$out[] = array( 'n' => $n, 'slot' => 'po' . $n . '-' . $sl, 'vid' => true, 'name' => $it ? (string) $it['h'] : DBD_Router::week_label( $n ) . ' in 90 seconds', 't' => $t, 'day' => -1, 'eve' => false,
 			'items' => $it ? array( $it ) : array(), 'it' => $it, 'pic' => $it ? (string) $it['thumb'] : '', 'st' => $st, 'wait' => '' );
+		if ( DBD_RecapYT::state( $n ) ) { $y = dbd_share_yt_post( $n, 'po' . $n . '-' . DBD_RecapYT::SLOT ); $y['t'] = $t + 1; $y['name'] = DBD_Router::week_label( $n ) . ' on YouTube'; $out[] = $y; }  /* SCOPE §110 */
 	}
 	usort( $out, function ( $a, $b ) { return $a['t'] <=> $b['t']; } );
 	return $out;
@@ -346,7 +378,7 @@ function dbd_share_po_posts() {
 
 /** A playoff post's card: its date and time, since the list spans five weeks. */
 function dbd_share_po_card( $p ) {
-	$words = array(); foreach ( dbd_share_nets() as $k => $N ) { $words[] = $N[0] . ' ' . $p['st'][ $k ]['word']; }
+	$words = array(); foreach ( dbd_share_nets() as $k => $N ) { if ( isset( $p['st'][ $k ] ) ) { $words[] = $N[0] . ' ' . $p['st'][ $k ]['word']; } } if ( ! empty( $p['yt'] ) ) { $words[] = 'YouTube, upload it by hand'; }
 	$when = $p['t'] ? dbd_share_et( $p['t'], 'D, M j' ) . ', ' . dbd_share_et( $p['t'], 'g:i A' ) : 'Date to come';
 	$img = $p['pic'] !== '' ? '<span class="sp-thumb"><img src="' . esc_url( $p['pic'] ) . '" width="1080" height="1350" alt="" loading="lazy"></span>' : '<span class="sp-thumb empty">Not ready yet</span>';
 	return '<a class="sp-post" href="#sp-' . esc_attr( $p['slot'] ) . '" data-slot="' . esc_attr( $p['slot'] ) . '" aria-label="' . esc_attr( $when . ', ' . $p['name'] . '. ' . implode( ', ', $words ) ) . '">' . $img
@@ -363,6 +395,7 @@ function dbd_share_po_wait( $p ) {
 
 /** The section's one line: off, or what's next, or how many are out. */
 function dbd_share_po_line( $posts ) {
+	$posts = array_values( array_filter( $posts, function ( $p ) { return empty( $p['yt'] ); } ) );  /* the YouTube videos post by hand (SCOPE §110) */
 	$ts = array_values( array_filter( array_column( $posts, 't' ) ) ); $range = $ts ? dbd_share_et( min( $ts ), 'F j' ) . ' to ' . dbd_share_et( max( $ts ), 'F j' ) : '';
 	if ( ! DBD_Playoffs::on() ) { return 'Eleven posts' . ( $range !== '' ? ', ' . $range : '' ) . '. The Playoffs switch is off, so none will post.'; }
 	$next = null; $out = 0;
@@ -386,7 +419,7 @@ function dbd_share_playoffs() {
 		. wp_nonce_field( 'dbd_pack_look_' . DBD_PoPosts::WEEKS[0], '_wpnonce', true, false )
 		. '<span>Playoff graphics</span><button class="button" name="look" value="black" aria-pressed="' . ( $lk === 'black' ? 'true' : 'false' ) . '">Black</button><button class="button" name="look" value="paper" aria-pressed="' . ( $lk === 'paper' ? 'true' : 'false' ) . '">Paper</button></form>';
 	echo '<div class="sp-extras sp-polist">'; foreach ( $posts as $p ) { echo dbd_share_po_card( $p ); } echo '</div>';  /* escaped where they're built */
-	foreach ( $posts as $p ) { echo $p['it'] || ! empty( $p['vid'] ) ? dbd_share_detail( $p['n'], $p, false, true ) : dbd_share_po_wait( $p ); }
+	foreach ( $posts as $p ) { echo $p['it'] || ! empty( $p['vid'] ) || ! empty( $p['yt'] ) ? dbd_share_detail( $p['n'], $p, false, true ) : dbd_share_po_wait( $p ); }
 	echo '</div></details>';
 }
 

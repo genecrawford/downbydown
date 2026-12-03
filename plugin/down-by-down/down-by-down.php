@@ -3,7 +3,7 @@
  * Plugin Name: Down by Down
  * Plugin URI:  https://downbydown.com
  * Description: How every NFL offense actually plays, drawn on the field from public play-by-play. Put [down_by_down] on a page and that page becomes the app.
- * Version:     2.67.3
+ * Version:     2.68.0
  * Author:      Period Three
  * Author URI:  https://period-three.com
  * License:     GPL-2.0-or-later
@@ -14,7 +14,7 @@
 
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
-define( 'DBD_VERSION', '2.67.3' );
+define( 'DBD_VERSION', '2.68.0' );
 define( 'DBD_FILE', __FILE__ );
 define( 'DBD_PATH', plugin_dir_path( __FILE__ ) );
 define( 'DBD_URL', plugin_dir_url( __FILE__ ) );
@@ -67,6 +67,7 @@ require_once DBD_PATH . 'includes/class-dbd-share.php';      /* Share player in 
 require_once DBD_PATH . 'includes/class-dbd-build.php';      /* the site starts the data build (SCOPE §104) */
 require_once DBD_PATH . 'includes/class-dbd-power.php';      /* the Power Rankings (SCOPE §106) */
 require_once DBD_PATH . 'includes/class-dbd-recap.php';      /* the week in 90 seconds (SCOPE §109) */
+require_once DBD_PATH . 'includes/class-dbd-recap-yt.php';   /* the week in review for YouTube (SCOPE §110) */
 require_once DBD_PATH . 'includes/class-dbd-board-mail.php';
 require_once DBD_PATH . 'includes/class-dbd-growth.php';
 if ( is_admin() ) {
@@ -92,6 +93,7 @@ register_deactivation_hook( __FILE__, function () {
 	DBD_Threads::unschedule();
 	DBD_Build::unschedule();
 	DBD_Recap::unschedule();
+	DBD_RecapYT::unschedule();
 } );
 
 add_action( 'plugins_loaded', function () {
@@ -117,4 +119,5 @@ add_action( 'plugins_loaded', function () {
 	DBD_Share::init();
 	DBD_Build::init();
 	DBD_Recap::init();
+	DBD_RecapYT::init();
 } );

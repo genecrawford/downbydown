@@ -4,6 +4,7 @@ name: Week video
 # Make it again on the Share pack tab. It reads the week's script from the site, records each scene with Speechify (voice
 # dominic_32), films tools/recap/scenes.html frame by frame in headless Chrome, joins picture and voice with ffmpeg, and sends
 # the MP4, a thumbnail and captions back to the site, which posts it at noon. A failed run tells the site why.
+# SCOPE §110: kind=yt makes the widescreen YouTube version (about five minutes) the same way, five minutes later; it's uploaded by hand.
 on:
   workflow_dispatch:
     inputs:
@@ -14,18 +15,22 @@ on:
         description: "Season (for the record only)"
         required: false
         default: ""
+      kind:
+        description: "short (the week in 90 seconds) or yt (the YouTube version)"
+        required: false
+        default: "short"
 
 permissions:
   contents: read
 
 concurrency:
-  group: week-video-${{ github.event.inputs.week }}
+  group: week-video-${{ github.event.inputs.week }}-${{ github.event.inputs.kind || 'short' }}
   cancel-in-progress: true
 
 jobs:
   render:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
         with:
@@ -47,15 +52,17 @@ jobs:
           TOKEN: ${{ secrets.DBD_SYNC_TOKEN }}
           SPEECHIFY_KEY: ${{ secrets.SPEECHIFY_KEY }}
           WEEK: ${{ github.event.inputs.week }}
+          KIND: ${{ github.event.inputs.kind || 'short' }}
         run: |
           case "$WEEK" in ''|*[!0-9]*) echo "Week must be a number"; exit 1;; esac
+          case "$KIND" in short|yt) ;; *) echo "Kind must be short or yt"; exit 1;; esac
           node tools/recap/render.mjs "$WEEK" --out out
 
       - name: Keep the files for a week
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: week-${{ github.event.inputs.week }}-video
+          name: week-${{ github.event.inputs.week }}-${{ github.event.inputs.kind || 'short' }}-video
           path: out/
           retention-days: 7
           if-no-files-found: ignore
@@ -66,8 +73,10 @@ jobs:
           SITE: ${{ vars.DBD_SITE_URL }}
           TOKEN: ${{ secrets.DBD_SYNC_TOKEN }}
           WEEK: ${{ github.event.inputs.week }}
+          KIND: ${{ github.event.inputs.kind || 'short' }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           case "$WEEK" in ''|*[!0-9]*) exit 0;; esac
-          curl -sS -X POST "${SITE%/}/?rest_route=/dbd/v1/recap/failed" -H "X-DBD-Token: ${TOKEN}" -H "Content-Type: application/json" \
+          case "$KIND" in yt) P=/dbd/v1/recap/yt/failed;; *) P=/dbd/v1/recap/failed;; esac
+          curl -sS -X POST "${SITE%/}/?rest_route=${P}" -H "X-DBD-Token: ${TOKEN}" -H "Content-Type: application/json" \
             -d "{\"week\":${WEEK},\"why\":\"see ${RUN}\"}" -o /dev/null -w "HTTP %{http_code}\n" || true
