@@ -103,8 +103,8 @@ SC.game=(el,s)=>{
   const L=$(`<div class="ab" style="left:80px;top:50px;width:560px"><div class="sc2">${logo(s.away,150)}<b class="${aw?'w':''}">${s.as}</b></div><div class="sc2">${logo(s.home,150)}<b class="${aw?'':'w'}">${s.hs}</b></div>
     <div class="gt" style="margin-top:20px">${esc(s.title)}</div><div class="gn">${s.notes.map(esc).join('<br>')}</div></div>`);
   const R=$(`<div class="ab gr" style="left:690px;top:50px;width:1150px;height:760px"><div class="cap">${esc(s.sub)}</div></div>`);
-  el.append(L,R);const c=chart(R,s,20,70,1110,680);const T0=.8,T1=Math.max(T0+2,(s.lines.length>2?at(s,s.lines.length-1):s.D-1.2));
-  return u=>{appear(L,u,0,30);appear(R,u,.2,30);c.draw(io((u-T0)/(T1-T0)))};
+  el.append(L);const c=s.line&&s.line.length>=2?chart(R,s,20,70,1110,680):null;if(c)el.append(R);  /* no win-chance record (the playoffs): the score alone (Greptile, PR #192) */const T0=.8,T1=Math.max(T0+2,(s.lines.length>2?at(s,s.lines.length-1):s.D-1.2));
+  return u=>{appear(L,u,0,30);if(c){appear(R,u,.2,30);c.draw(io((u-T0)/(T1-T0)))}};
 };
 
 /* one play on the field: yards from the left goal line, 10 a side for the end zones */

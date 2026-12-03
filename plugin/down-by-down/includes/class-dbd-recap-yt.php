@@ -178,12 +178,15 @@ class DBD_RecapYT {
 		list( $dir ) = DBD_Recap::dir(); $pd = self::parts_dir(); if ( ! wp_mkdir_p( $dir ) ) { return 'the uploads folder can’t be written'; }
 		$base = DBD_Recap::key( $n, $season ) . '-yt-' . gmdate( 'Ymd-His' ); $mp4 = $dir . '/' . $base . '.mp4';
 		$clean = function () use ( $pd, $id, $parts ) { for ( $i = 0; $i < $parts; $i++ ) { @unlink( $pd . '/' . $id . '-' . $i ); } };
-		$out = @fopen( $mp4, 'wb' ); if ( ! $out ) { $clean(); return 'the video couldn’t be written'; }
+		$out = @fopen( $mp4, 'wb' ); if ( ! $out ) { $clean(); return 'the video couldn’t be written'; } $total = 0;
 		for ( $i = 0; $i < $parts; $i++ ) {
-			$in = @fopen( $pd . '/' . $id . '-' . $i, 'rb' ); if ( ! $in ) { fclose( $out ); @unlink( $mp4 ); $clean(); return 'part ' . ( $i + 1 ) . ' of ' . $parts . ' is missing'; }
-			stream_copy_to_stream( $in, $out ); fclose( $in );
+			$pf = $pd . '/' . $id . '-' . $i; $in = @fopen( $pf, 'rb' ); if ( ! $in ) { fclose( $out ); @unlink( $mp4 ); $clean(); return 'part ' . ( $i + 1 ) . ' of ' . $parts . ' is missing'; }
+			$want = (int) filesize( $pf ); $put = stream_copy_to_stream( $in, $out ); fclose( $in );
+			if ( $put === false || (int) $put !== $want ) { fclose( $out ); @unlink( $mp4 ); $clean(); return 'part ' . ( $i + 1 ) . ' of ' . $parts . ' couldn’t be written (is the disk full?)'; }  /* a short write never replaces the saved video (Greptile, PR #192) */
+			$total += $want;
 		}
-		fclose( $out ); $clean();
+		$shut = fclose( $out ); $clean(); clearstatcache( true, $mp4 );
+		if ( ! $shut || (int) @filesize( $mp4 ) !== $total ) { @unlink( $mp4 ); return 'the video couldn’t be written in full (is the disk full?)'; }
 		if ( (string) file_get_contents( $mp4, false, null, 4, 4 ) !== 'ftyp' ) { @unlink( $mp4 ); return 'that isn’t an MP4'; }
 		@chmod( $mp4, 0644 ); $got = array( 'file' => $base . '.mp4', 'thumb' => '', 'srt' => '' );
 		foreach ( array( 'thumb' => '.jpg', 'srt' => '.srt' ) as $k => $ext ) {
@@ -256,7 +259,7 @@ class DBD_RecapYT {
 		$hw = $w === $g['home']; $out = array();
 		foreach ( (array) ( $wp['top'] ?? array() ) as $x ) {
 			$i = (int) ( $x[0] ?? 0 ); $d = (int) ( $x[1] ?? 0 ); $desc = (string) ( $x[3] ?? '' );
-			if ( $i < 0 || ! isset( $wp['s'][ $i ], $wp['s'][ $i + 1 ] ) || ( $hw ? $d : -$d ) <= 0 ) { continue; }
+			if ( $i < 0 || ! isset( $wp['s'][ $i ] ) || ( $hw ? $d : -$d ) <= 0 ) { continue; }  /* the last point has no next one: play_scene works its after-chance from the change (Greptile, PR #192) */
 			if ( preg_match( '/\bkneels\b|No Play|\bTimeout\b|\bspiked\b/i', $desc ) ) { continue; }
 			$out[] = $x;
 		}
@@ -267,7 +270,7 @@ class DBD_RecapYT {
 
 	/** One deciding play as a scene: the situation, the play on the field, its line, and the winner's chance before and after. */
 	private static function play_scene( $g, $wp, $x, $w, $l, $num ) {
-		$S = $wp['s']; $i = (int) $x[0]; $pre = $S[ $i ]; $post = $S[ $i + 1 ];  /* a top row's index is the play's starting point in s; the next point is after it */ $hw = $w === $g['home'];
+		$S = $wp['s']; $i = (int) $x[0]; $pre = $S[ $i ]; $post = $S[ $i + 1 ] ?? array( $pre[0], max( 0, min( 1000, (int) $pre[1] + (int) $x[1] ) ) );  /* a top row's index is the play's starting point in s; the next point is after it */ $hw = $w === $g['home'];
 		$a = $hw ? (int) $pre[1] : 1000 - (int) $pre[1]; $b = $hw ? (int) $post[1] : 1000 - (int) $post[1];
 		$sec = (int) $pre[0]; $q = $sec >= 3600 ? 5 : intdiv( $sec, 900 ) + 1; $rem = $q === 5 ? max( 0, 600 - ( $sec - 3600 ) ) : max( 0, 900 * $q - $sec );
 		list( $csay, $cshow ) = DBD_Recap::clock_say( ( $q === 5 ? 'OT' : 'Q' . $q ) . ' ' . intdiv( $rem, 60 ) . ':' . sprintf( '%02d', $rem % 60 ) );
@@ -333,7 +336,7 @@ class DBD_RecapYT {
 			$end = max( 3600, (int) end( $S )[0] );
 			foreach ( $S as $j => $r ) { $v = $hw ? (int) $r[1] : 1000 - (int) $r[1]; $line[] = array( round( min( 1, (int) $r[0] / $end ), 4 ), $v ); if ( ! $low || $v < $low[1] ) { $low = array( $j, $v ); } }
 			if ( ! $tie && end( $line )[1] < 1000 ) { $line[] = array( 1, 1000 ); }
-			if ( ! $tie ) { $picks = self::picks( $wp, $g, $w ); foreach ( $picks as $k => $x ) { $marks[] = array( 'i' => (int) $x[0] + 1, 'n' => $k + 1 ); } }
+			if ( ! $tie ) { $picks = self::picks( $wp, $g, $w ); foreach ( $picks as $k => $x ) { $marks[] = array( 'i' => min( (int) $x[0] + 1, count( $line ) - 1 ), 'n' => $k + 1 ); } }
 		} else {
 			$sp = DBD_Recap::line_for( $g, $w ); $c = count( $sp ); foreach ( $sp as $j => $v ) { $line[] = array( $c > 1 ? round( $j / ( $c - 1 ), 4 ) : 0, (int) $v ); }
 		}
