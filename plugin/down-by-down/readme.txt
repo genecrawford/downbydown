@@ -4,7 +4,7 @@ Tags: nfl, football, analytics, play-by-play
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 8.0
-Stable tag: 2.67.3
+Stable tag: 2.68.0
 License: GPLv2 or later
 
 How every NFL offense actually plays, drawn on the field from public play-by-play data.
@@ -30,6 +30,9 @@ build calls `POST /wp-json/dbd/v1/sync` with the token shown on Settings > Down 
 Not affiliated with the NFL or any team. No team logos are used; team marks are generated from team colors.
 
 == Changelog ==
+
+= 2.68.0 =
+* The week in review on YouTube: a narrated widescreen video of about five minutes each Tuesday. Five games in depth, each with the winner's chance play by play and its deciding plays drawn on the field, then around the league, players of the week, Power Rankings and next up. The Share pack's YouTube panel has the video, the thumbnail, the captions file, the title and the description with its chapters, for uploading by hand.
 
 = 2.67.3 =
 * The week in 90 seconds: the captions file is kept. Its check for markup no longer mistakes the arrow on every timing line for a tag.

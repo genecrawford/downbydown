@@ -218,7 +218,10 @@ class DBD_Recap {
 			foreach ( $fs as $f ) { @unlink( $f ); }
 			list( $s, $w ) = array_map( 'intval', explode( '-', $k ) ); $o = get_option( self::OPT . self::key( $w, $s ), null );
 			if ( is_array( $o ) && ( $o['state'] ?? '' ) === 'ready' ) { update_option( self::OPT . self::key( $w, $s ), array_merge( $o, array( 'state' => 'removed' ) ), false ); }
+			$y = get_option( DBD_RecapYT::OPT . self::key( $w, $s ), null );  /* the YouTube video's files share the folder (SCOPE §110) */
+			if ( is_array( $y ) && ( $y['state'] ?? '' ) === 'ready' ) { update_option( DBD_RecapYT::OPT . self::key( $w, $s ), array_merge( $y, array( 'state' => 'removed' ) ), false ); }
 		}
+		DBD_RecapYT::prune_parts();
 	}
 
 	/** The line for the Share pack panel: array( dot, text ). */
@@ -242,17 +245,17 @@ class DBD_Recap {
 
 	/* ------------------------------------------------------------------ the script */
 
-	private static function nick( $t ) { return (string) ( DBD_Data::team( (string) $t )['nick'] ?? $t ); }
-	private static function poss( $t ) { return self::nick( $t ) . '’'; }  /* every NFL nickname is plural */
-	private static function tags( $g ) { $o = array(); foreach ( (array) ( $g['tags'] ?? array() ) as $t ) { $o[ $t[0] ] = $t[1]; } return $o; }
-	private static function winner( $g ) { $a = (int) ( $g['a'] ?? 0 ); $h = (int) ( $g['h'] ?? 0 ); return $a > $h ? $g['away'] : ( $h > $a ? $g['home'] : '' ); }
-	private static function wl( $g ) {
+	public static function nick( $t ) { return (string) ( DBD_Data::team( (string) $t )['nick'] ?? $t ); }
+	public static function poss( $t ) { return self::nick( $t ) . '’'; }  /* every NFL nickname is plural */
+	public static function tags( $g ) { $o = array(); foreach ( (array) ( $g['tags'] ?? array() ) as $t ) { $o[ $t[0] ] = $t[1]; } return $o; }
+	public static function winner( $g ) { $a = (int) ( $g['a'] ?? 0 ); $h = (int) ( $g['h'] ?? 0 ); return $a > $h ? $g['away'] : ( $h > $a ? $g['home'] : '' ); }
+	public static function wl( $g ) {
 		$w = self::winner( $g ); $a = (int) ( $g['a'] ?? 0 ); $h = (int) ( $g['h'] ?? 0 );
 		if ( $w === '' ) { return array( $g['away'], $g['home'], $a, $h ); }
 		return $w === $g['away'] ? array( $g['away'], $g['home'], $a, $h ) : array( $g['home'], $g['away'], $h, $a );
 	}
 	public static function word( $n ) { $w = array( 'no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten' ); return $w[ (int) $n ] ?? (string) (int) $n; }
-	private static function and_list( $a ) { $a = array_values( $a ); $c = count( $a ); return $c < 2 ? implode( '', $a ) : ( $c === 2 ? $a[0] . ' and ' . $a[1] : implode( ', ', array_slice( $a, 0, -1 ) ) . ', and ' . $a[ $c - 1 ] ); }
+	public static function and_list( $a ) { $a = array_values( $a ); $c = count( $a ); return $c < 2 ? implode( '', $a ) : ( $c === 2 ? $a[0] . ' and ' . $a[1] : implode( ', ', array_slice( $a, 0, -1 ) ) . ', and ' . $a[ $c - 1 ] ); }
 	private static function logo( $t ) { if ( ! DBD_Data::logos() ) { return ''; } $u = (string) ( DBD_Data::team( (string) $t )['logo'] ?? '' ); return preg_match( '#^https://[^"\'<>\s]+$#', $u ) ? $u : ''; }
 
 	/** EPA as it's read aloud and as it's shown: array( 'plus point two nine', '+0.29' ). */
@@ -269,13 +272,36 @@ class DBD_Recap {
 		$left = $mi ? $mi . ( $mi === 1 ? ' minute' : ' minutes' ) . ( $se ? ' and ' . $se . ( $se === 1 ? ' second' : ' seconds' ) : '' ) : $se . ( $se === 1 ? ' second' : ' seconds' );
 		return array( 'with ' . $left . ' left in ' . $q, preg_replace( '/^the /', '', $q ) . ', ' . $mi . ':' . $m[4] . ' left' );
 	}
-	private static function pct_say( $v ) { $p = DBD_Data::pct( $v ); return $p < 1 ? array( 'below one percent', 'under 1%' ) : array( $p . ' percent', $p . '%' ); }
+	public static function pct_say( $v ) { $p = DBD_Data::pct( $v ); return $p < 1 ? array( 'below one percent', 'under 1%' ) : array( $p . ' percent', $p . '%' ); }
 
 	/** A win-probability line for team $t, from the game's spark (the winner's chance): ending at 100 or 0 for a decided game. */
-	private static function line_for( $g, $t ) {
+	public static function line_for( $g, $t ) {
 		$sp = array_map( 'intval', (array) ( $g['spark'] ?? array() ) ); $w = self::winner( $g ); if ( count( $sp ) < 2 ) { return array(); }
 		if ( $w !== '' && end( $sp ) < 1000 ) { $sp[] = 1000; }
 		return $w !== '' && $w !== $t ? array_map( function ( $v ) { return 1000 - $v; }, $sp ) : $sp;
+	}
+
+	/** The post's story game: the biggest upset, else the biggest comeback, else the wildest game (two or more lead changes), else null. */
+	public static function lede( $games ) {
+		$won = array_values( array_filter( (array) $games, function ( $g ) { return self::winner( $g ) !== ''; } ) );
+		$ups = array_values( array_filter( $won, function ( $g ) { return isset( self::tags( $g )['upset'], $g['pre_w'] ); } ) ); usort( $ups, function ( $x, $y ) { return $x['pre_w'] <=> $y['pre_w']; } );
+		$cbs = array_values( array_filter( $won, function ( $g ) { return isset( self::tags( $g )['comeback'], $g['low'] ); } ) ); usort( $cbs, function ( $x, $y ) { return $x['low'] <=> $y['low']; } );
+		$wild = $won; usort( $wild, function ( $x, $y ) { return array( $y['lc'] ?? 0, $y['drama'] ?? 0 ) <=> array( $x['lc'] ?? 0, $x['drama'] ?? 0 ); } );
+		$up = $ups[0] ?? null; $cb = $cbs[0] ?? null; $wd = $wild[0] ?? null;
+		return $up ?: ( $cb ?: ( $wd && ( $wd['lc'] ?? 0 ) >= 2 ? $wd : null ) );
+	}
+	/** A decided game's kind of result and how it's said: array( kind, 'the Bears came back to beat the Lions, 39 to 35', 'the Bears' ). */
+	public static function result( $g ) {
+		list( $w, $l, $ws, $ls ) = self::wl( $g ); $tg = self::tags( $g ); $W2 = 'the ' . self::nick( $w ); $L2 = 'the ' . self::nick( $l ); $sc2 = ', ' . $ws . ' to ' . $ls;
+		if ( isset( $tg['comeback'] ) ) { $c = array( 'comeback', $W2 . ' came back to beat ' . $L2 . $sc2 ); }
+		elseif ( isset( $tg['upset'] ) ) { $c = array( 'upset', $W2 . ' upset ' . $L2 . $sc2 ); }
+		elseif ( ! empty( $g['ot'] ) ) { $c = array( 'ot', $W2 . ' beat ' . $L2 . ' in overtime' . $sc2 ); }
+		elseif ( $ws + $ls >= 70 ) { $c = array( 'high', $W2 . ' outlasted ' . $L2 . $sc2 ); }
+		elseif ( $ls <= 7 ) { $c = array( 'held', $W2 . ' held ' . $L2 . ' to ' . self::word( $ls ) . ( $ls === 1 ? ' point' : ' points' ) ); }
+		elseif ( $ws - $ls <= 3 ) { $c = array( 'close', $W2 . ' edged ' . $L2 . $sc2 ); }
+		elseif ( $ws - $ls >= 24 ) { $c = array( 'rout', $W2 . ' routed ' . $L2 . $sc2 ); }
+		else { $c = array( 'plain', $W2 . ' beat ' . $L2 . $sc2 ); }
+		return array( $c[0], $c[1], $W2 );
 	}
 
 	/**
@@ -302,7 +328,7 @@ class DBD_Recap {
 				array( 'n' => $no, 'w' => 'Overtime', 'cue' => $parts[2][0] . $parts[2][1] ) ) );
 
 		/* 2. the lede: the post's story game (the biggest upset, else the biggest comeback, else the wildest game) */
-		$lede = $up ?: ( $cb ?: ( $wd && ( $wd['lc'] ?? 0 ) >= 2 ? $wd : null ) );
+		$lede = self::lede( $games );
 		if ( $lede ) {
 			list( $w, $l, $ws, $ls ) = self::wl( $lede ); $ot = ! empty( $lede['ot'] ); $sp = self::line_for( $lede, $w );
 			$lines = array(); $notes = array(); $go = '';
@@ -336,16 +362,7 @@ class DBD_Recap {
 		$cand = array();
 		foreach ( $byd as $g ) {
 			if ( in_array( $g['id'], $skip, true ) || self::winner( $g ) === '' ) { continue; }
-			list( $w, $l, $ws, $ls ) = self::wl( $g ); $tg = self::tags( $g ); $W2 = 'the ' . self::nick( $w ); $L2 = 'the ' . self::nick( $l ); $sc2 = ', ' . $ws . ' to ' . $ls;
-			if ( isset( $tg['comeback'] ) ) { $c = array( 'comeback', $W2 . ' came back to beat ' . $L2 . $sc2 ); }
-			elseif ( isset( $tg['upset'] ) ) { $c = array( 'upset', $W2 . ' upset ' . $L2 . $sc2 ); }
-			elseif ( ! empty( $g['ot'] ) ) { $c = array( 'ot', $W2 . ' beat ' . $L2 . ' in overtime' . $sc2 ); }
-			elseif ( $ws + $ls >= 70 ) { $c = array( 'high', $W2 . ' outlasted ' . $L2 . $sc2 ); }
-			elseif ( $ls <= 7 ) { $c = array( 'held', $W2 . ' held ' . $L2 . ' to ' . self::word( $ls ) . ( $ls === 1 ? ' point' : ' points' ) ); }
-			elseif ( $ws - $ls <= 3 ) { $c = array( 'close', $W2 . ' edged ' . $L2 . $sc2 ); }
-			elseif ( $ws - $ls >= 24 ) { $c = array( 'rout', $W2 . ' routed ' . $L2 . $sc2 ); }
-			else { $c = array( 'plain', $W2 . ' beat ' . $L2 . $sc2 ); }
-			$cand[ $g['id'] ] = array( $c[0], $c[1], $W2 );
+			$cand[ $g['id'] ] = self::result( $g );
 		}
 		$named = array(); $used = array();
 		foreach ( $cand as $id => $c ) { if ( count( $named ) < 3 && $c[0] !== 'plain' && ! isset( $used[ $c[0] ] ) ) { $named[ $id ] = array( $c[1], $c[2] ); $used[ $c[0] ] = 1; } }

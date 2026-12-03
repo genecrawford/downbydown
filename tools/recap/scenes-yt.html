@@ -1,0 +1,213 @@
+<!doctype html><html><head><meta charset="utf-8"><title>The week in review for YouTube · scenes</title>
+<!-- SCOPE §110. render.mjs (KIND=yt) fills in the data marker (the plugin's YouTube script plus the timeline) and films render(t) frame by
+     frame, 1920 x 1080; thumb() lays out the thumbnail. No captions on the picture: they go to YouTube as a captions file. -->
+<style>
+@font-face{font-family:Tourney;src:url(../../plugin/down-by-down/assets/fonts/Tourney-ExtraBold.ttf);font-weight:800}
+@font-face{font-family:Barlow;src:url(../../plugin/down-by-down/assets/fonts/BarlowCondensed-Bold.ttf);font-weight:700}
+@font-face{font-family:Barlow;src:url(../../plugin/down-by-down/assets/fonts/BarlowCondensed-SemiBold.ttf);font-weight:600}
+@font-face{font-family:Plex;src:url(../../plugin/down-by-down/assets/fonts/IBMPlexSans-Medium.ttf);font-weight:500}
+@font-face{font-family:Plex;src:url(../../plugin/down-by-down/assets/fonts/IBMPlexSans-SemiBold.ttf);font-weight:600}
+@font-face{font-family:Mono;src:url(../../plugin/down-by-down/assets/fonts/IBMPlexMono-SemiBold.ttf);font-weight:600}
+:root{--bg:#f4f1ea;--panel:#fffdf8;--line:rgba(22,30,54,.14);--ink:#121417;--ink2:#3b4255;--mut:#5d616a;--red:#cb2026;--field:#2c4a35}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1920px;height:1080px;overflow:hidden;background:var(--bg);color:var(--ink);font-family:Plex,sans-serif}
+#hd{position:absolute;left:0;top:0;width:1920px;height:120px;display:flex;align-items:center;justify-content:space-between;padding:0 80px;border-bottom:2px solid var(--line)}
+#hd img{height:56px}#hd span{font:700 34px Barlow;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}
+#ch{position:absolute;left:80px;right:80px;top:1036px;height:10px;display:flex;gap:6px}
+#ch i{position:relative;display:block;height:10px;background:rgba(22,30,54,.12);border-radius:5px;overflow:hidden}#ch i b{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--red)}
+#ch i.past b{background:var(--ink2)}
+.sc{position:absolute;left:0;top:120px;width:1920px;height:900px;opacity:0}
+.ab{position:absolute}
+.cap{font:700 34px Barlow;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
+svg text{font-family:Barlow;font-weight:700}
+.lg{object-fit:contain}
+/* the open */
+.wk{font:800 230px/0.9 Tourney}.wn{font:800 300px/0.9 Tourney;color:var(--red)}.ir{font:700 70px Barlow;letter-spacing:.04em}
+.cn{display:flex;align-items:center}.cn b{font:800 90px/1 Tourney;color:var(--red);margin-right:14px}.cn span{font:700 46px Barlow;text-transform:uppercase}
+.chl{width:820px;background:var(--panel);border:2px solid var(--line);border-radius:10px;padding:26px 44px}
+.chl div{font:600 38px/1 Barlow;padding:13px 0;border-bottom:2px solid var(--line);display:flex;gap:30px}.chl div:last-child{border:0}.chl span{font:600 30px Mono;color:var(--mut);width:110px;flex:0 0 110px}
+/* a game */
+.sc2{display:flex;align-items:center;gap:40px;margin-bottom:24px}.sc2 b{font:800 130px/1 Tourney;color:var(--ink)}.sc2 b.w{color:var(--red)}
+.gt{font:700 60px/1.05 Barlow}.gn{font:600 36px/1.4 Plex;color:var(--ink2);margin-top:20px}
+.gr{background:var(--panel);border:2px solid var(--line);border-radius:10px;padding:30px 20px 0}
+/* a play */
+.pt{display:flex;align-items:center;gap:30px}.pt .n{width:84px;height:84px;border-radius:50%;background:var(--red);color:#fff;font:700 54px/84px Barlow;text-align:center;flex:0 0 84px}
+.pt b{display:block;font:700 62px/1 Barlow}.pt small{display:block;font:600 32px Plex;color:var(--ink2);margin-top:10px}
+.pd{font:600 34px/1.35 Mono;color:var(--ink2)}
+.ml{font:700 30px Barlow;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);margin-bottom:12px}
+.mb{position:relative;height:30px;background:rgba(22,30,54,.1);border-radius:4px}.mb i{position:absolute;left:0;top:0;bottom:0;border-radius:0 4px 4px 0}.mb .now{background:var(--red)}.mb .was{background:var(--ink2);z-index:2;box-shadow:2px 0 0 var(--bg)}
+.mv{display:flex;align-items:baseline;gap:20px;margin-top:10px;font:600 36px Mono}.mv span{color:var(--mut)}.mv b{color:var(--ink)}.mv em{font:700 56px Barlow;color:var(--red);font-style:normal;margin-left:auto}
+/* around the league */
+.rc{background:var(--panel);border:2px solid var(--line);border-radius:10px;padding:22px 30px}.rc b{display:block;font:700 44px/1.1 Barlow}.rc small{display:block;font:600 27px/1.25 Plex;color:var(--ink2);margin-top:8px}
+.rc.hi{border-color:var(--red);background:#fcefee}.rc.hi b{color:var(--red)}
+/* players */
+.pc{background:var(--panel);border:2px solid var(--line);border-radius:10px;padding:34px;width:418px}.ph{width:220px;height:220px;border-radius:50%;object-fit:cover;background:#e6e2d8;display:block;margin-bottom:24px}
+.pp{font:700 28px Barlow;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}.pn{font:700 46px/1.05 Barlow;margin:6px 0 18px;min-height:96px}
+.pe{font:800 80px/1 Tourney;color:var(--red)}.pbar{height:22px;background:rgba(22,30,54,.1);border-radius:0 4px 4px 0;margin:18px 0}.pbar i{display:block;height:100%;width:0;background:var(--red);border-radius:0 4px 4px 0}
+.px{font:600 28px/1.3 Mono;color:var(--ink2)}.po{font:600 28px Plex;color:var(--mut);margin-top:10px}
+/* next up and the end card */
+.nxl{display:flex;align-items:center;gap:50px;margin:30px 0}.nxl span{font:700 70px Barlow;color:var(--mut)}.nxt{font:700 80px/1 Barlow}.nxw{font:600 40px Plex;color:var(--ink2);margin-top:20px}
+/* the thumbnail */
+#th{position:absolute;inset:0;background:var(--bg);display:none;align-items:center;padding:0 105px;gap:90px}
+#th .wk{font:800 285px/0.85 Tourney}#th .wn{font:800 450px/0.85 Tourney}#th .tg{display:flex;gap:45px}#th .tt{font:700 138px/0.98 Barlow;margin-top:30px;max-width:960px}#th .tc{position:absolute;right:75px;top:60px;height:96px}
+</style></head><body>
+<div id="hd"><img src="logo.png" alt=""><span id="hdt"></span></div>
+<div id="stage"></div><div id="ch"></div>
+<div id="th"></div>
+<script>
+const D=/*DATA*/;
+const $=(h)=>{const d=document.createElement('div');d.innerHTML=h.trim();return d.firstChild};
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const cl=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)), ease=x=>1-Math.pow(1-cl(x),3), io=x=>{x=cl(x);return x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2};
+const NS='http://www.w3.org/2000/svg', sv=(n,a,p)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e};
+const logo=(t,w)=>D.logos[t]?`<img class="lg" src="${esc(D.logos[t])}" width="${w}" height="${w}">`:'';
+const mmss=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+const stage=document.getElementById('stage');
+/* when a phrase is said in a scene: its share of the characters, through the voice's part of the scene (the start when it isn't there) */
+function cue(s,ph){const i=ph?s.say.indexOf(ph):-1;return (s.voice-s.start)+(i<0?0:s.a*i/s.say.length)}
+/* when sentence k starts */
+function at(s,k){let n=0;for(let i=0;i<k&&i<s.lines.length;i++)n+=s.lines[i][0].length+1;return (s.voice-s.start)+s.a*n/s.say.length}
+function appear(el,u,t0,dy=40,len=.45){const p=ease((u-t0)/len);el.style.opacity=p;el.style.transform=`translateY(${(1-p)*dy}px)`}
+const SC={};
+
+SC.open=(el,s)=>{
+  const m=/^Week (\d+)$/.exec(s.label);
+  const L=$(`<div class="ab" style="left:80px;top:50px">${m?`<div class="wk">WEEK</div><div class="wn">${m[1]}</div>`:`<div class="wk" style="font-size:150px;max-width:900px">${esc(s.label.toUpperCase())}</div>`}<div class="ir" style="margin-top:10px">IN REVIEW</div></div>`);
+  const rows=s.rows.map((r,i)=>{const e=$(`<div class="ab cn" style="left:${80+i*330}px;top:${m?740:560}px"><b>${r.n}</b><span>${esc(r.w)}</span></div>`);return [e,r.cue]});
+  const chs=(D.chapters||[]).map(([n,t])=>`<div><span>${mmss(t)}</span>${esc(n)}</div>`).join('');
+  const R=$(`<div class="ab chl" style="left:1020px;top:50px">${chs}</div>`);
+  el.append(L,R,...rows.map(r=>r[0]));const Tc=at(s,s.lines.length-1)-.2,K=[...R.children];
+  return u=>{appear(L,u,0,50,.6);rows.forEach(([e,c])=>appear(e,u,cue(s,c)-.15,40));R.style.opacity=u>Tc-.3?1:0;K.forEach((k,i)=>appear(k,u,Tc+i*.12,20,.35))};
+};
+
+/* the winner's chance, play by play: drawn left to right, the deciding plays numbered in a row above the line */
+function chart(el,s,x0,y0,w,h){
+  const P=s.line, top=120, ml=110, mr=30, mb=60, X=f=>ml+f*(w-ml-mr), Y=v=>top+(1-v/1000)*(h-top-mb);
+  const g=sv('svg',{width:w,height:h,viewBox:`0 0 ${w} ${h}`,style:`position:absolute;left:${x0}px;top:${y0}px`},el);
+  const len=Math.max(3600,s.len||3600), qs=[0,900,1800,2700,3600].map(v=>v/len);
+  qs.forEach((f,i)=>{sv('line',{x1:X(f),x2:X(f),y1:top,y2:h-mb,stroke:'rgba(22,30,54,.1)','stroke-width':2},g);if(i<4){const t=sv('text',{x:X(f+(qs[1]-qs[0])/2),y:h-20,'text-anchor':'middle',fill:'#5d616a','font-size':28,'font-family':'Mono'},g);t.textContent='Q'+(i+1)}});
+  if(len>3600){const t=sv('text',{x:X((qs[4]+1)/2),y:h-20,'text-anchor':'middle',fill:'#5d616a','font-size':28,'font-family':'Mono'},g);t.textContent='OT'}
+  for(const [v,lab] of [[1000,'100%'],[500,'50%'],[0,'0%']]){sv('line',{x1:ml,x2:w-mr,y1:Y(v),y2:Y(v),stroke:v==500?'rgba(22,30,54,.3)':'rgba(22,30,54,.1)','stroke-width':2,'stroke-dasharray':v==500?'8 8':''},g);const t=sv('text',{x:ml-14,y:Y(v)+10,'text-anchor':'end',fill:'#5d616a','font-size':28,'font-family':'Mono'},g);t.textContent=lab}
+  const ln=sv('polyline',{fill:'none',stroke:'#121417','stroke-width':4,'stroke-linejoin':'round'},g);
+  const head=sv('circle',{r:9,fill:'#121417'},g);
+  /* the marks: their numbers kept apart in a row above the plot */
+  const M=(s.marks||[]).map(m=>({n:m.n,j:m.j,x:X(P[m.j][0]),y:Y(P[m.j][1])}));let lx=M.map(m=>m.x);
+  if(lx.length){lx[lx.length-1]=Math.min(lx[lx.length-1],w-50);for(let k=lx.length-2;k>=0;k--)lx[k]=Math.min(lx[k],lx[k+1]-64)}
+  const MG=M.map((m,k)=>{const G=sv('g',{opacity:0},g);sv('line',{x1:m.x,y1:m.y,x2:lx[k],y2:58,stroke:'#cb2026','stroke-width':2},G);sv('circle',{cx:m.x,cy:m.y,r:9,fill:'#cb2026',stroke:'#fffdf8','stroke-width':4},G);
+    sv('circle',{cx:lx[k],cy:58,r:26,fill:'#cb2026'},G);const t=sv('text',{x:lx[k],y:68,'text-anchor':'middle',fill:'#fff','font-size':30},G);t.textContent=m.n;return [G,m]});
+  return {draw(f){/* f: how far along, 0..1 of the points */const n=Math.max(1,Math.round(cl(f)*(P.length-1)));const pts=[];for(let i=0;i<=n;i++)pts.push(X(P[i][0]).toFixed(1)+','+Y(P[i][1]).toFixed(1));
+      ln.setAttribute('points',pts.join(' '));head.setAttribute('cx',X(P[n][0]));head.setAttribute('cy',Y(P[n][1]));MG.forEach(([G,m])=>G.setAttribute('opacity',n>=m.j?1:0));}};
+}
+SC.game=(el,s)=>{
+  const aw=s.win===s.away;
+  const L=$(`<div class="ab" style="left:80px;top:50px;width:560px"><div class="sc2">${logo(s.away,150)}<b class="${aw?'w':''}">${s.as}</b></div><div class="sc2">${logo(s.home,150)}<b class="${aw?'':'w'}">${s.hs}</b></div>
+    <div class="gt" style="margin-top:20px">${esc(s.title)}</div><div class="gn">${s.notes.map(esc).join('<br>')}</div></div>`);
+  const R=$(`<div class="ab gr" style="left:690px;top:50px;width:1150px;height:760px"><div class="cap">${esc(s.sub)}</div></div>`);
+  el.append(L,R);const c=chart(R,s,20,70,1110,680);const T0=.8,T1=Math.max(T0+2,(s.lines.length>2?at(s,s.lines.length-1):s.D-1.2));
+  return u=>{appear(L,u,0,30);appear(R,u,.2,30);c.draw(io((u-T0)/(T1-T0)))};
+};
+
+/* one play on the field: yards from the left goal line, 10 a side for the end zones */
+function field(el,F,x0,y0,w,h){
+  const s=w/120,X=yd=>(yd+10)*s,cy=h/2, g=sv('svg',{width:w,height:h,viewBox:`0 0 ${w} ${h}`,style:`position:absolute;left:${x0}px;top:${y0}px`},el);
+  sv('rect',{width:w,height:h,fill:'#2c4a35'},g);sv('rect',{width:X(0),height:h,fill:F.lc},g);sv('rect',{x:X(100),width:X(0),height:h,fill:F.rc},g);
+  for(const [nm,x,r] of [[F.ln,X(-5),-90],[F.rn,X(105),90]]){const t=sv('text',{x,y:cy,dy:14,'text-anchor':'middle',fill:'rgba(255,255,255,.85)','font-size':40,'letter-spacing':5,transform:`rotate(${r} ${x} ${cy})`},g);t.textContent=String(nm).toUpperCase()}
+  for(let yd=0;yd<=100;yd+=5){sv('line',{x1:X(yd),x2:X(yd),y1:0,y2:h,stroke:yd%10?'rgba(255,255,255,.22)':'rgba(255,255,255,.5)','stroke-width':yd%10?2:3},g);
+    if(yd%10===0&&yd>0&&yd<100){const t=sv('text',{x:X(yd),y:h-26,'text-anchor':'middle',fill:'rgba(255,255,255,.75)','font-size':34},g);t.textContent=yd<=50?yd:100-yd}}
+  const los=sv('line',{x1:X(F.los),x2:X(F.los),y1:0,y2:h,stroke:'#fff','stroke-width':5},g);
+  if(F.ltg!=null&&F.ltg>=0&&F.ltg<=100)sv('line',{x1:X(F.ltg),x2:X(F.ltg),y1:0,y2:h,stroke:'#f2c94c','stroke-width':5,'stroke-dasharray':'14 10'},g);
+  const side={left:-1,right:1}[F.loc]||0, yAir=cy+side*F.dir*95;
+  const P=[];const path=(d,dash)=>{const p=sv('path',{d,fill:'none',stroke:'#ff4d55','stroke-width':8,'stroke-linecap':'round','stroke-dasharray':dash||''},g);P.push(p);return p};
+  let tip=null,mark=null;
+  const a=X(F.los);
+  if(F.k==='fg'){const b=F.dir>0?X(110)-10:10,k=X(F.kick),e=F.blocked?k+(X(F.los)-k)*1.4:b;path(F.blocked?`M${k},${cy} Q${(k+e)/2},${cy-50} ${e},${cy-20}`:`M${k},${cy} Q${(k+b)/2},${cy-230} ${b},${cy}`);
+    sv('line',{x1:b,x2:b,y1:cy-46,y2:cy+46,stroke:'#f2c94c','stroke-width':9,'stroke-linecap':'round'},g);tip=[e,F.blocked?cy-20:cy];mark=F.good?'GOOD':(F.blocked?'BLOCKED':'NO GOOD')}
+  else if(F.k==='sack'){const b=X(F.end);path(`M${a},${cy} Q${(a+b)/2},${cy-120} ${b},${cy}`);tip=[b,cy]}
+  else if(F.k==='run'||F.k==='scramble'){const b=X(F.end);path(`M${a},${cy} C${a+(b-a)*.3},${cy+60} ${a+(b-a)*.6},${cy-60} ${b},${cy}`);tip=[b,cy];if(F.td)mark='TOUCHDOWN'}
+  else if(F.air!=null){const c=X(F.air);path(`M${a},${cy} Q${(a+c)/2},${Math.min(cy,yAir)-Math.min(170,30+Math.abs(c-a)*.45)} ${c},${yAir}`,F.k==='inc'?'2 16':'');tip=[c,yAir];
+    if(F.k==='comp'&&F.end!=null&&Math.abs(X(F.end)-c)>4){path(`M${c},${yAir} L${X(F.end)},${yAir}`);tip=[X(F.end),yAir]}
+    mark=F.k==='int'?'INTERCEPTED':(F.k==='inc'?'INCOMPLETE':(F.td?'TOUCHDOWN':null))}
+  else if(F.end!=null){const b=X(F.end);path(`M${a},${cy} L${b},${cy}`);tip=[b,cy]}
+  const L=P.map(p=>{const n=p.getTotalLength();if(!p.getAttribute('stroke-dasharray'))p.setAttribute('stroke-dasharray',n+' '+n);return n});
+  const dot=tip?sv('circle',{cx:tip[0],cy:tip[1],r:16,fill:'#fff',stroke:'#ff4d55','stroke-width':6,opacity:0},g):null;
+  let lab=null;if(mark&&tip){lab=sv('text',{x:cl(tip[0],X(0)+150,X(100)-150),y:58,'text-anchor':'middle',fill:'#fff','font-size':42,'letter-spacing':4,opacity:0},g);lab.textContent=mark}
+  const tot=L.reduce((x,y)=>x+y,0)||1;
+  return {draw(f){let left=f*tot;P.forEach((p,i)=>{const n=L[i];if(p.getAttribute('stroke-dasharray')===n+' '+n)p.setAttribute('stroke-dashoffset',n-cl(left,0,n));else p.setAttribute('opacity',left>0?1:0);left-=n});
+      if(dot)dot.setAttribute('opacity',f>=1?1:0);if(lab)lab.setAttribute('opacity',f>=1?1:0)}};
+}
+SC.play=(el,s)=>{
+  const H=$(`<div class="ab pt" style="left:140px;top:40px"><span class="n">${s.n}</span><div><b>${esc(s.head)}</b><small>${esc(s.sub)}</small></div></div>`);el.append(H);
+  const F=s.field?field(el,s.field,140,190,1640,420):null;
+  const B=$(`<div class="ab" style="left:140px;top:${F?650:260}px;width:1640px;display:flex;justify-content:space-between;align-items:flex-end;gap:60px">
+    <div class="pd" style="max-width:${F?900:1640}px">${esc(s.desc)}</div>
+    <div style="width:640px;flex:0 0 640px"><div class="ml">${esc(s.who)} chance to win</div><div class="mb"><i class="was"></i><i class="now"></i></div><div class="mv"><span>${esc(s.ah)}</span><b>${esc(s.bh)}</b><em>${s.wb-s.wa>=0?'+':'−'}${Math.round(Math.abs(s.wb-s.wa))}</em></div></div></div>`);
+  el.append(B);const was=B.querySelector('.was'),now=B.querySelector('.now'),em=B.querySelector('.mv b'),dl=B.querySelector('.mv em');
+  const n=s.lines.length, fg=s.field&&s.field.k==='fg', Tr=at(s,n-1), Tp=fg?.8:(n>2?at(s,1):.6), Tpe=fg?Math.max(1.8,at(s,1)+.2):Math.max(Tp+.8,Math.min(Tr-.2,Tp+1.8));
+  return u=>{appear(H,u,0,30);if(F){el.children[1].style.opacity=ease(u/.5);F.draw(cl((u-Tp)/(Tpe-Tp)))}appear(B,u,.3,30);
+    was.style.width=Math.min(s.wa,s.wb)+'%';const k=ease((u-Tr)/1);now.style.width=(s.wa+(s.wb-s.wa)*k)+'%';em.style.opacity=k;dl.style.opacity=k};
+};
+
+SC.around=(el,s)=>{
+  const N=s.rows.length,cols=N>12?4:3,rows=Math.ceil(N/cols),gap=22,cw=(1760-gap*(cols-1))/cols,rh=Math.min(170,(760-gap*(rows-1))/rows);
+  const T=$(`<div class="ab cap" style="left:80px;top:40px">${esc(s.title)}</div>`);el.append(T);
+  const R=s.rows.map((r,i)=>{const e=$(`<div class="ab rc" style="left:${80+(i%cols)*(cw+gap)}px;top:${110+Math.floor(i/cols)*(rh+gap)}px;width:${cw}px;height:${rh}px"><b>${esc(r.w)} ${r.ws}, ${esc(r.l)} ${r.ls}</b><small>${esc(r.note||'Final')}</small></div>`);el.append(e);return [e,r.hi]});
+  return u=>{appear(T,u,0,20);R.forEach(([e,h],i)=>{appear(e,u,.25+i*.08,24,.35);if(h)e.classList.toggle('hi',u>=cue(s,h)-.1)})};
+};
+
+SC.players=(el,s)=>{
+  const T=$(`<div class="ab cap" style="left:80px;top:40px">${esc(s.sub)}</div>`);el.append(T);
+  const mx=Math.max(.1,...s.items.map(p=>p.e)),fm=v=>(v>=0?'+':'−')+Math.abs(v).toFixed(1);
+  const C=s.items.map((p,i)=>{const e=$(`<div class="ab pc" style="left:${80+i*446}px;top:110px">${p.ph?`<img class="ph" src="${esc(p.ph)}">`:'<div class="ph"></div>'}<div class="pp">${esc(p.pos)} · ${esc(p.tm)}</div>
+    <div class="pn">${esc(p.n)}</div><div class="pe">${fm(p.e)}</div><div class="pbar"><i></i></div><div class="px">${esc(p.x)}</div><div class="po">vs ${esc(p.op)}</div></div>`);el.append(e);return [e,p]});
+  return u=>{appear(T,u,0,20);C.forEach(([e,p])=>{const t0=cue(s,p.cue)-.3;appear(e,u,t0,40);e.querySelector('.pbar i').style.width=100*Math.max(0,p.e)/mx*ease((u-t0-.3)/.9)+'%'})};
+};
+
+SC.power=(el,s)=>{
+  const T=$(`<div class="ab cap" style="left:80px;top:40px">${esc(s.sub)}</div>`);el.append(T);
+  const W=1760,H=780,ml=70,mr=330,mt=30,mb=60,N=s.weeks.length,K=10,st=52,lo=12, g2=sv('svg',{width:W,height:H,style:'position:absolute;left:80px;top:100px;overflow:visible'},el);
+  const X=i=>ml+i*(W-ml-mr)/(N-1), Y=r=>mt+(r<=K?(r-1)*st:(K-1)*st+(r-K)*lo);
+  sv('rect',{x:ml-14,y:Y(1)-st/2,width:W-ml-mr+28,height:Y(K)-Y(1)+st,rx:8,fill:'rgba(22,30,54,.04)'},g2);
+  for(const r of [1,5,10,20,32]){sv('line',{x1:ml-14,x2:W-mr+14,y1:Y(r),y2:Y(r),stroke:'rgba(22,30,54,.14)','stroke-width':2},g2);const t=sv('text',{x:ml-26,y:Y(r)+10,'text-anchor':'end',fill:'#5d616a','font-size':28,'font-family':'Mono'},g2);t.textContent=r}
+  s.weeks.forEach((w,i)=>{const t=sv('text',{x:X(i),y:H-10,'text-anchor':'middle',fill:'#5d616a','font-size':28,'font-family':'Mono'},g2);t.textContent=w});
+  const order=s.teams.slice(1).concat(s.teams[0]);
+  const L=order.map(T=>{const on=T===s.teams[0];const p=sv('polyline',{fill:'none',stroke:on?'#cb2026':'#9aa0ab','stroke-width':on?8:4,'stroke-linejoin':'round','stroke-linecap':'round',opacity:on?1:.7},g2);
+    const i=s.teams.indexOf(T);const g=sv('g',{opacity:0},g2);if(D.logos[T.t])sv('image',{href:D.logos[T.t],x:W-mr+24,y:Y(i+1)-22,width:44,height:44},g);
+    const t=sv('text',{x:W-mr+82,y:Y(i+1)+11,fill:on?'#cb2026':'#3b4255','font-size':32,'font-family':'Mono'},g);t.textContent=(i+1)+' '+(T.nk||T.t);return [p,g,T]});
+  const T1=s.D-1.6;
+  return u=>{appear(T,u,0,20);const f=(N-1)*io((u-.5)/(T1-.5));
+    L.forEach(([p,g,T])=>{const pts=[];for(let i=0;i<N;i++){if(i>f+1)break;const r=T.r[i];if(r==null)continue;if(i<=f)pts.push(X(i)+','+Y(r));else{const r0=T.r[i-1];if(r0!=null){const k=f-(i-1);pts.push((X(i-1)+k*(X(i)-X(i-1)))+','+Y(r0+k*(r-r0)))}}}
+      p.setAttribute('points',pts.join(' '));g.setAttribute('opacity',ease((f-N+1.4)/.4))})};
+};
+
+SC.next=(el,s)=>{
+  const A=s.away?$(`<div class="ab" style="left:80px;top:50px;width:880px"><div class="cap">Next up</div><div class="nxl">${logo(s.away,200)}<span>AT</span>${logo(s.home,200)}</div>
+    <div class="nxt">${esc(s.an)} at ${esc(s.hn)}</div><div class="nxw">${esc(s.when)}</div></div>`):null;
+  /* the end card, its lower right left clear for YouTube's end-screen links */
+  const B=$(`<div class="ab" style="left:${A?1040:560}px;top:${A?110:180}px;width:800px;text-align:center"><img src="logo.png" style="width:760px"><div style="font:700 76px Barlow;letter-spacing:.04em;margin-top:50px">downbydown.com</div><div style="font:600 40px Plex;color:var(--mut);margin-top:12px">Every NFL snap, drawn on the field.</div></div>`);
+  if(A)el.append(A);el.append(B);const Te=s.lines.length>1?at(s,s.lines.length-1):0;
+  return u=>{if(A)appear(A,u,0,40,.5);appear(B,u,A?Te:.2,40,.6)};
+};
+
+/* the chapters: a segment each along the bottom, the one playing filling in red */
+const built=D.scenes.map(s=>{const el=document.createElement('div');el.className='sc';stage.append(el);return {s,el,f:SC[s.k]?SC[s.k](el,s):()=>{}}});
+const CH=[];D.scenes.forEach((s,i)=>{if(s.ch||!CH.length)CH.push({n:s.ch||'',t0:s.start,t1:D.total})});CH.forEach((c,i)=>{if(i)CH[i-1].t1=c.t0});
+const chEl=document.getElementById('ch'),hdt=document.getElementById('hdt');
+const segs=CH.map(c=>{const i=document.createElement('i');i.style.flex=String(Math.max(1,c.t1-c.t0));i.append(document.createElement('b'));chEl.append(i);return i});
+window.DUR=D.total;
+window.render=t=>{
+  for(const b of built){const s=b.s,u=t-s.start,on=u>=-.001&&u<s.D;b.el.style.opacity=on?1:0;if(on)b.f(u)}
+  let cur=0;CH.forEach((c,i)=>{if(t>=c.t0)cur=i});
+  segs.forEach((e,i)=>{e.className=i<cur?'past':'';e.firstChild.style.width=(i<cur?100:i>cur?0:100*cl((t-CH[i].t0)/(CH[i].t1-CH[i].t0)))+'%'});
+  const name=cur===0?D.header:CH[cur].n.replace(/ \(OT\)$/,'');if(hdt.textContent!==name)hdt.textContent=name;
+};
+/* the thumbnail: the week, the lede game's logos and the post's headline */
+window.thumb=()=>{
+  const T=D.thumb||{},m=/^Week (\d+)$/.exec(T.label||''),th=document.getElementById('th');
+  th.innerHTML=`<div>${m?`<div class="wk">WEEK</div><div class="wn" style="color:var(--red)">${m[1]}</div>`:`<div class="wk" style="font-size:160px">${esc((T.label||'').toUpperCase())}</div>`}</div>
+    <div><div class="tg">${logo(T.away,300)}${logo(T.home,300)}</div><div class="tt">${esc(T.head||'')}</div></div><img class="tc" src="logo.png" alt="">`;
+  th.style.display='flex';document.getElementById('hd').style.display='none';chEl.style.display='none';stage.style.display='none';
+  return new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))));
+};
+const pre=[...Object.values(D.logos),...D.scenes.flatMap(s=>(s.items||[]).map(p=>p.ph))].filter(Boolean).map(u=>new Promise(r=>{const i=new Image();i.onload=i.onerror=r;i.src=u}));
+window.ready=Promise.all([document.fonts.ready,...pre,...[...document.images].map(i=>i.complete?1:new Promise(r=>{i.onload=i.onerror=r}))]).then(()=>{render(0);return true});
+</script></body></html>
