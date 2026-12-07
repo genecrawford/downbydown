@@ -1172,6 +1172,63 @@ if ( $view === 'share' ) {
 		if ( $dir !== '' ) { file_put_contents( "$dir/panel-" . $case[0]['view'] . '.html', $adm ); }
 	}
 	echo "  teams and standings: $tdrawn team graphics, $pdrawn standings graphics drawn\n";
+	/* SCOPE §111: a finished game. Every game of the last complete week: the three graphics in both looks, the deciding play the video's,
+	   the texts; a tie has no deciding play; an upcoming game has no Share game; nothing for a visitor */
+	$GN = 0; for ( $n0 = (int) DBD_Data::through_week(); $n0 >= 1; $n0-- ) { $wf = DBD_Week::file( $n0 ); if ( $wf && ! empty( $wf['complete'] ) ) { $GN = $n0; break; } }
+	$gdrawn = 0; $gplays = 0; $first = null;
+	if ( ! $GN ) { $fail( 'no complete week to test Share game with' ); }
+	else {
+		if ( ! function_exists( 'get_posts' ) ) { function get_posts( $a = array() ) { return array(); } }  /* the script looks for the week's post; this view has none */
+		if ( ! function_exists( 'get_post' ) ) { function get_post( $id = 0 ) { return null; } }
+		$yt = DBD_RecapYT::script( $GN ); $vid = array(); $cur = null;  /* the video's deciding plays, by game */
+		foreach ( (array) ( $yt['scenes'] ?? array() ) as $sc ) { if ( $sc['k'] === 'game' ) { $cur = $sc['away'] . '@' . $sc['home']; $vid[ $cur ] = array(); } elseif ( $sc['k'] === 'play' && $cur ) { $vid[ $cur ][] = $sc; } else { $cur = null; } }
+		$pct = '(under 1%|over 99%|\d{1,2}%)';
+		foreach ( DBD_Data::week_games( $GN ) as $g ) {
+			if ( ! DBD_Router::is_final( $g ) ) { continue; }
+			$gs = DBD_Share::game_subject( $g['id'] ); if ( ! $gs ) { $fail( $g['id'] . ': a final game has no Share game' ); continue; } $first = $first ?? $gs;
+			$gi = DBD_Share::items( $gs ); $ks = array_column( $gi, 'k' ); $t = $gs['name'];
+			if ( $ks[0] !== 'final' || ( $gs['sh']['tie'] && in_array( 'play', $ks, true ) ) || ( ! $gs['sh']['tie'] && $gs['sh']['play'] && $ks !== array( 'final', 'play', 'leaders' ) ) ) { $fail( $g['id'] . ': the graphics ' . implode( ',', $ks ) ); }
+			$x = DBD_Share::item( $gs, 'final' ); if ( strpos( $x['text'], $t . '.' ) !== 0 || ! preg_match( '/^\w[\w. ]* \d+, \w[\w. ]* \d+\./u', $x['text'] ) ) { $fail( $g['id'] . ' final text: ' . $x['text'] ); }
+			if ( $x = DBD_Share::item( $gs, 'play' ) ) {
+				$gplays++;
+				if ( ! preg_match( '/^The play that decided ' . preg_quote( $t, '/' ) . '(: .+, | came )(with \d{1,2}:\d{2} left in the fourth quarter|in the (first|second|third) quarter|in overtime)\. The \w[\w. ]*’ chance to win went from ' . $pct . ' to ' . $pct . '\.$/u', $x['text'] ) ) { $fail( $g['id'] . ' play text: ' . $x['text'] ); }
+				$p = $gs['sh']['play']; $v = $vid[ $g['away'] . '@' . $g['home'] ] ?? null;
+				if ( $v !== null ) {  /* a game the video tells: the share's play is one of its deciding plays, and none of them raised the chance more */
+					if ( ! in_array( $p['desc'], array_column( $v, 'desc' ), true ) ) { $fail( $g['id'] . ': the deciding play isn’t one of the video’s' ); }
+					foreach ( $v as $vp ) { if ( $vp['wb'] - $vp['wa'] > $p['wb'] - $p['wa'] ) { $fail( $g['id'] . ': the video has a bigger play, ' . $vp['head'] ); } }
+				}
+				if ( $p['wb'] <= $p['wa'] ) { $fail( $g['id'] . ': the deciding play didn’t raise the winner’s chance' ); }
+			}
+			if ( $x = DBD_Share::item( $gs, 'leaders' ) ) { if ( ! preg_match( '/^' . preg_quote( $t, '/' ) . '\. The leaders: [^;]+, \d+ passing yards?( and \d+ TDs?)?; [^;]+, \d+ rushing yards?( and \d+ TDs?)?; [^;]+, \d+ receiving yards?( and \d+ TDs?)?\.$/u', $x['text'] ) ) { $fail( $g['id'] . ' leaders text: ' . $x['text'] ); } }
+			if ( count( $vid ) && ! empty( $vid[ $g['away'] . '@' . $g['home'] ] ) || in_array( $g['id'], array( $first['gid'] ), true ) ) { foreach ( $gi as $x ) { echo '  ' . $x['text'] . "\n"; } }
+			foreach ( $gi as $x ) { foreach ( array( 'black', 'paper' ) as $look ) {
+				$key = DBD_Share::key( $gs['id'], $x['k'], $look ); if ( ! DBD_Card::valid( $key ) ) { $fail( "$key isn’t valid" ); continue; }
+				$im = DBD_Card::render( $key, $noop ); if ( ! $im || imagesx( $im ) !== 1080 || imagesy( $im ) !== 1350 ) { $fail( "$key didn’t draw at 1080 × 1350" ); continue; }
+				if ( $dir !== '' ) { imagejpeg( $im, "$dir/$key.jpg", 86 ); } imagedestroy( $im ); $gdrawn++;
+			} }
+		}
+		if ( ! $gplays ) { $fail( 'no game of Week ' . $GN . ' has a deciding play' ); }
+		/* a tie: the same game with the scores level has no deciding play, so only the final and the leaders */
+		if ( $first ) {
+			$tg = $first['wg']; $tg['h'] = $tg['a']; $tsh = DBD_RecapYT::share_game( $tg, $first['week'] ); $ts = array_merge( $first, array( 'wg' => $tg, 'win' => '', 'sh' => $tsh, 'name' => $tsh['game']['title'] ) );
+			if ( ! $tsh['tie'] || $tsh['play'] !== null || array_column( DBD_Share::game_items( $ts ), 'k' ) !== array( 'final', 'leaders' ) || DBD_Share::game_items( $ts )[0]['text'] !== $tsh['game']['title'] . '. It ended in a tie.' ) { $fail( 'a tie should get only the final and the leaders' ); }
+			if ( DBD_Share::job_key( $first['id'], 'final' ) === DBD_Share::job_key( $first['id'], 'play' ) || DBD_Share::job_key( $first['id'], 'final' ) !== 'share-' . (int) DBD_Data::season() . '-game-' . $first['gid'] . '-final' ) { $fail( 'each game graphic posts once: ' . DBD_Share::job_key( $first['id'], 'final' ) ); }
+			if ( strpos( DBD_Share::caption( $first, 'x' ), DBD_Pack::tag( $first['away'] ) ) === false || strpos( DBD_Share::caption( $first, 'x' ), DBD_Pack::tag( $first['home'] ) ) === false ) { $fail( 'a game’s caption tags both teams' ); }
+			/* the toolbar and panel on its page */
+			DBD_Router::$route = array( 'view' => 'game', 'game' => $first['g'], 'side' => 'away' ); DBD_Share::$admin = false; $bar->n = array(); DBD_Share::bar( $bar );
+			if ( $bar->n || DBD_Share::panel() !== '' ) { $fail( 'Share game: a visitor got the item or the panel' ); }
+			DBD_Share::$admin = true; DBD_Share::bar( $bar ); $adm = DBD_Share::panel();
+			if ( count( $bar->n ) !== 1 || strpos( $bar->n[0]['title'], '>Share game<' ) === false ) { $fail( 'Share game: the toolbar item' ); } $bar->n = array();
+			if ( ! preg_match( '#id="dbs-data">(.*?)</script>#s', $adm, $m ) ) { $fail( 'Share game: no panel' ); }
+			else { $dj = json_decode( $m[1], true ); if ( count( $dj['rows'] ) !== 1 || $dj['lab'] !== 'Graphic' || $dj['kind'] !== 'game' || ! preg_match( '#/game/|[?&]game=' . $first['gid'] . '#', $dj['url'] ) || strpos( $dj['rows'][0][0]['img'], 'card=share-game-' . $first['gid'] . '-final-' ) === false ) { $fail( 'Share game: the panel’s data ' . substr( $m[1], 0, 200 ) ); } }
+			if ( $dir !== '' ) { file_put_contents( "$dir/panel-game.html", $adm ); }
+		}
+		/* an upcoming game: no Share game, and no item on its page */
+		$up = null; foreach ( ( DBD_Data::schedule()['weeks'] ?? array() ) as $gl ) { foreach ( (array) $gl as $g ) { if ( ! $up && ! DBD_Router::is_final( $g ) ) { $up = $g; } } }
+		if ( $up ) { DBD_Router::$route = array( 'view' => 'game', 'game' => $up, 'side' => 'away' ); DBD_Share::$admin = true; $bar->n = array(); DBD_Share::bar( $bar ); if ( DBD_Share::game_subject( $up['id'] ) || $bar->n || DBD_Share::panel() !== '' ) { $fail( $up['id'] . ': an upcoming game got Share game' ); } $bar->n = array(); }
+		foreach ( array( 'share-game-' . ( $first['gid'] ?? 'x' ) . '-zzz-black', 'share-game-2026_01_XXX_YYY-final-black', 'share-game-' . ( $up['id'] ?? 'x' ) . '-final-black' ) as $k ) { if ( DBD_Card::valid( $k ) && DBD_Card::render( $k, $noop ) ) { $fail( "$k should not draw" ); } }
+	}
+	echo "  games: Week $GN, $gdrawn game graphics drawn, $gplays deciding plays\n";
 	DBD_Share::$admin = null;
 	if ( $warnings ) { $fail( "$warnings warnings" ); }
 	echo "share: {$seen['o']} offense and {$seen['d']} defenders read, $ranked with ranked stats" . ( $none ? ", $none without" : '' ) . ", $drawn graphics drawn, " . ( $bad ? "$bad WRONG" : 'all pass' ) . "\n";

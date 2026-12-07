@@ -11,6 +11,8 @@
  *   - The graphic is a card key, share-{player id}-{stat}-{look}, cached and pruned like the tall graphics; the week's look is the Share pack's.
  *   - Post now goes one network per request (Instagram and Threads can take half a minute each), through each client's share(); a network
  *     keeps one post per player per week (share-{season}-w{N}-{id}), so a second press can't post him twice.
+ *   - A finished game's page (SCOPE §111) gets Share game: the final, the play that decided it and the game's leaders, each posted once per
+ *     network (share-{season}-game-{id}-{which}).
  */
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
@@ -149,6 +151,7 @@ class DBD_Share {
 			case 'team': return self::team_subject( (string) ( $r['team'] ?? '' ) );
 			case 'playoffs': return self::po_subject();
 			case 'power': return self::pw_subject( (int) ( $r['week'] ?? 0 ) );  /* SCOPE §106 */
+			case 'game': return self::game_subject( (string) ( $r['game']['id'] ?? '' ) );  /* SCOPE §111 */
 		}
 		return null;
 	}
@@ -157,6 +160,7 @@ class DBD_Share {
 		$id = (string) $id;
 		if ( strpos( $id, 'team-' ) === 0 ) { return self::team_subject( substr( $id, 5 ) ); }
 		if ( $id === 'po' ) { return self::po_subject(); }
+		if ( strpos( $id, 'game-' ) === 0 ) { return self::game_subject( substr( $id, 5 ) ); }
 		if ( preg_match( '/^pw-(\d{1,2})$/', $id, $m ) ) { return self::pw_subject( (int) $m[1] ); }
 		return self::subject( $id );
 	}
@@ -290,6 +294,7 @@ class DBD_Share {
 	public static function items( $s ) {
 		if ( ! $s ) { return array(); }
 		if ( $s['kind'] === 'po' ) { return self::po_items(); }
+		if ( $s['kind'] === 'game' ) { return self::game_items( $s ); }
 		if ( $s['kind'] === 'pw' ) { $it = DBD_Pack::power_item( $s['week'] ); return $it ? array( array( 'k' => 'all', 'lab' => 'Power Rankings', 'rank' => 'Week ' . (int) $s['week'], 'text' => $it['tl'], 'file' => 'dbd-power-rankings-week-' . (int) $s['week'] . '.jpg', 'row' => 0 ) ) : array(); }
 		if ( $s['kind'] === 'team' ) {
 			$nk = strtolower( preg_replace( '/[^A-Za-z0-9]+/', '-', $s['nick'] ) );
@@ -304,6 +309,7 @@ class DBD_Share {
 		if ( $s['kind'] === 'team' ) { return DBD_Router::url( array( 'team' => $s['team'] ) ); }
 		if ( $s['kind'] === 'po' ) { return DBD_Router::url( array( 'view' => 'playoffs' ) ); }
 		if ( $s['kind'] === 'pw' ) { return DBD_Router::url( array( 'view' => 'power', 'week' => (int) $s['week'] ) ); }
+		if ( $s['kind'] === 'game' ) { return DBD_Router::url( array( 'game' => $s['gid'] ) ); }
 		return self::link( $s );
 	}
 
@@ -311,9 +317,9 @@ class DBD_Share {
 
 	/** The week's look from the Share pack. */
 	public static function look() { return DBD_Tall::look( (int) DBD_Data::through_week() ); }
-	/** A graphic's card key: share-{player id | team-MIN | po}-{item}-{look}. */
+	/** A graphic's card key: share-{player id | team-MIN | po | pw-12 | game-2026_12_PHI_DAL}-{item}-{look}. */
 	public static function key( $id, $k, $look = null ) { return 'share-' . $id . '-' . $k . '-' . ( $look ?? self::look() ); }
-	public static function parse( $key ) { return preg_match( '/^share-(\d{2}-\d{7}|team-[A-Z]{2,3}|po|pw-\d{1,2})-([a-z0-9_-]{2,24})-(black|paper)$/', (string) $key, $m ) ? array( $m[1], $m[2], $m[3] ) : null; }
+	public static function parse( $key ) { return preg_match( '/^share-(\d{2}-\d{7}|team-[A-Z]{2,3}|po|pw-\d{1,2}|game-\d{4}_\d{2}_[A-Z]{2,3}_[A-Z]{2,3})-([a-z0-9_-]{2,24})-(black|paper)$/', (string) $key, $m ) ? array( $m[1], $m[2], $m[3] ) : null; }
 	/** The graphic's address. It carries the data stamp, so a browser that kept last week's graphic (served with a day's cache) asks again (Greptile, PR #179). */
 	public static function img_url( $id, $k ) { return add_query_arg( array( 'v' => substr( md5( DBD_Card::stamp() . ( DBD_Data::logos() ? '-l' : '' ) ), 0, 8 ) ), DBD_Card::jpg_url( self::key( $id, $k ) ) ); }
 
@@ -324,6 +330,7 @@ class DBD_Share {
 		if ( $s['kind'] === 'team' ) { return self::draw_team( $s, $k, $look, $fetch ); }
 		if ( $s['kind'] === 'po' ) { return self::item( $s, $k ) ? self::draw_po( $k, $look, $fetch ) : null; }
 		if ( $s['kind'] === 'pw' ) { return $k === 'all' ? DBD_Tall::power_image( $s['week'], $look, $fetch ) : null; }
+		if ( $s['kind'] === 'game' ) { return self::draw_game( $s, $k, $look, $fetch ); }
 		$all = self::stats( $s ); $st = null; $rest = array();
 		foreach ( $all as $x ) { if ( $x['k'] === $k && ! $st ) { $st = $x; } else { $rest[] = $x; } }
 		if ( ! $st ) { return null; }
@@ -442,9 +449,177 @@ class DBD_Share {
 		$c->foot(); return $c->done();
 	}
 
+	/* ------------------------------------------------------------------ a finished game (SCOPE §111) */
+
+	/**
+	 * A finished game of this season: its schedule row, the week file's game, the video's scene and deciding play (DBD_RecapYT::share_game),
+	 * and its leaders; null for an upcoming game, another season's, or an id that names nothing.
+	 */
+	public static function game_subject( $gid ) {
+		static $memo = array(); $gid = (string) $gid; if ( array_key_exists( $gid, $memo ) ) { return $memo[ $gid ]; }
+		if ( ! preg_match( '/^\d{4}_\d{2}_[A-Z]{2,3}_[A-Z]{2,3}$/', $gid ) || (int) substr( $gid, 0, 4 ) !== (int) DBD_Data::season() ) { return $memo[ $gid ] = null; }
+		$g = DBD_Data::game( $gid ); if ( ! $g || ! DBD_Router::is_final( $g ) ) { return $memo[ $gid ] = null; }
+		$n = (int) $g['week']; $wg = null; foreach ( (array) ( DBD_Week::file( $n )['games'] ?? array() ) as $x ) { if ( ( $x['id'] ?? '' ) === $gid ) { $wg = $x; } }
+		if ( ! $wg || ( $wg['status'] ?? 'final' ) !== 'final' || ! isset( $wg['a'], $wg['h'] ) ) {  /* the week file hasn't caught up with this game yet: the score alone */
+			$wg = array( 'id' => $gid, 'away' => $g['away'], 'home' => $g['home'], 'a' => (int) $g['away_score'], 'h' => (int) $g['home_score'] );
+		}
+		$sh = DBD_RecapYT::share_game( $wg, $n );
+		return $memo[ $gid ] = array( 'kind' => 'game', 'id' => 'game-' . $gid, 'gid' => $gid, 'g' => $g, 'wg' => $wg, 'week' => $n, 'away' => $g['away'], 'home' => $g['home'],
+			'win' => DBD_Recap::winner( $wg ), 'name' => (string) $sh['game']['title'], 'sh' => $sh, 'leaders' => self::game_leaders( $g ) );
+	}
+
+	/** The game's passing, rushing and receiving leaders, picked as the game's link preview picks them: array( label, team, name, stat line, the words in the text ). */
+	public static function game_leaders( $g ) {
+		$B = DBD_Data::box( $g ); if ( ! $B || empty( $B['keys'] ) ) { return array(); }
+		$ix = array_flip( $B['keys'] ); $rows = array();
+		foreach ( array( 'away', 'home' ) as $side ) { foreach ( (array) ( $B[ $side ]['off'] ?? array() ) as $r ) { $rows[] = array( (string) ( $B[ $side ]['team'] ?? '' ), $r ); } }
+		$v = function ( $r, $k ) use ( $ix ) { return isset( $ix[ $k ] ) ? (int) round( (float) ( $r[ $ix[ $k ] ] ?? 0 ) ) : 0; };
+		$name = function ( $r ) use ( $ix ) { $p = DBD_Data::player( $r[ $ix['id'] ?? 0 ] ?? '' ); return (string) ( $p['name'] ?? ( $r[ $ix['name'] ?? 1 ] ?? '' ) ); };
+		$best = function ( $k ) use ( $rows, $v ) { $b = null; foreach ( $rows as $x ) { if ( $b === null || $v( $x[1], $k ) > $v( $b[1], $k ) ) { $b = $x; } } return $b && $v( $b[1], $k ) > 0 ? $b : null; };
+		$n = function ( $c, $one, $many ) { return $c . ' ' . ( $c === 1 ? $one : $many ); };
+		$td = function ( $c ) { return $c ? ' · ' . $c . ' TD' : ''; }; $tds = function ( $c ) use ( $n ) { return $c ? ' and ' . $n( $c, 'TD', 'TDs' ) : ''; };
+		$o = array();
+		if ( $p = $best( 'passing_yards' ) ) { $r = $p[1]; $in = $v( $r, 'passing_interceptions' ); $o[] = array( 'PASSING', $p[0], $name( $r ), $v( $r, 'completions' ) . ' of ' . $v( $r, 'attempts' ) . ' · ' . $n( $v( $r, 'passing_yards' ), 'yard', 'yards' ) . $td( $v( $r, 'passing_tds' ) ) . ( $in ? ' · ' . $in . ' INT' : '' ), $n( $v( $r, 'passing_yards' ), 'passing yard', 'passing yards' ) . $tds( $v( $r, 'passing_tds' ) ) ); }
+		if ( $p = $best( 'rushing_yards' ) ) { $r = $p[1]; $o[] = array( 'RUSHING', $p[0], $name( $r ), $n( $v( $r, 'carries' ), 'carry', 'carries' ) . ' · ' . $n( $v( $r, 'rushing_yards' ), 'yard', 'yards' ) . $td( $v( $r, 'rushing_tds' ) ), $n( $v( $r, 'rushing_yards' ), 'rushing yard', 'rushing yards' ) . $tds( $v( $r, 'rushing_tds' ) ) ); }
+		if ( $p = $best( 'receiving_yards' ) ) { $r = $p[1]; $o[] = array( 'RECEIVING', $p[0], $name( $r ), $n( $v( $r, 'receptions' ), 'catch', 'catches' ) . ' · ' . $n( $v( $r, 'receiving_yards' ), 'yard', 'yards' ) . $td( $v( $r, 'receiving_tds' ) ), $n( $v( $r, 'receiving_yards' ), 'receiving yard', 'receiving yards' ) . $tds( $v( $r, 'receiving_tds' ) ) ); }
+		return $o;
+	}
+
+	/** The deciding play's clock: array( 'Q4 0:07', 'with 0:07 left in the fourth quarter' ). */
+	private static function game_clock( $sh ) {
+		$q = (int) $sh['q']; $rem = (int) $sh['rem']; $clk = intdiv( $rem, 60 ) . ':' . sprintf( '%02d', $rem % 60 );
+		if ( $q === 5 ) { return array( 'OT ' . $clk, 'in overtime' ); }
+		return array( 'Q' . $q . ' ' . $clk, $q === 4 ? 'with ' . $clk . ' left in the fourth quarter' : 'in the ' . array( 1 => 'first', 2 => 'second', 3 => 'third' )[ max( 1, $q ) ] . ' quarter' );
+	}
+	/** A play the video could only place by its clock: its heading is the clock itself. */
+	private static function clock_head( $p ) { return (bool) preg_match( '/^((First|Second|Third|Fourth) quarter|Overtime), |^The play$/', (string) $p['head'] ); }
+
+	/** A game's graphics: the final, the play that decided it (none for a tie, or a game with no play by play), the leaders. */
+	public static function game_items( $s ) {
+		$sh = $s['sh']; $t = $s['name']; $slug = preg_match( '#/game/([a-z0-9-]+)/?#', self::page_link( $s ), $m ) ? $m[1] : strtolower( str_replace( '_', '-', $s['gid'] ) );
+		$story = $sh['story'];
+		if ( $story === '' && ! $sh['tie'] ) { $rs = DBD_Recap::result( $s['wg'] ); if ( $rs[0] !== 'plain' ) { $story = ucfirst( $rs[1] ) . '.'; } }  /* no swing to tell: how it was won, unless it was won plainly */
+		if ( $sh['tie'] ) { $story = 'It ended in a tie.'; }
+		$o = array( array( 'k' => 'final', 'lab' => 'The final', 'rank' => '', 'text' => $t . '.' . ( $story !== '' ? ' ' . $story : '' ), 'file' => 'dbd-' . $slug . '-final.jpg', 'row' => 0 ) );
+		if ( $p = $sh['play'] ) {
+			list( , $when ) = self::game_clock( $sh ); $chance = $p['who'] . ' chance to win went from ' . $p['ah'] . ' to ' . $p['bh'] . '.';
+			$tx = self::clock_head( $p ) ? 'The play that decided ' . $t . ' came ' . $when . '. ' . $chance : 'The play that decided ' . $t . ': ' . lcfirst( (string) $p['head'] ) . ', ' . $when . '. ' . $chance;
+			$o[] = array( 'k' => 'play', 'lab' => 'The deciding play', 'rank' => '', 'text' => $tx, 'file' => 'dbd-' . $slug . '-play.jpg', 'row' => 0 );
+		}
+		if ( $s['leaders'] ) {
+			$o[] = array( 'k' => 'leaders', 'lab' => 'Game leaders', 'rank' => '', 'text' => $t . '. The leaders: ' . implode( '; ', array_map( function ( $x ) { return $x[2] . ', ' . $x[4]; }, $s['leaders'] ) ) . '.', 'file' => 'dbd-' . $slug . '-leaders.jpg', 'row' => 0 );
+		}
+		return $o;
+	}
+
+	private static function draw_game( $s, $k, $look, $fetch ) {
+		if ( ! self::item( $s, $k ) ) { return null; }
+		$c = new DBD_Tall_Canvas( $look, $fetch ); if ( ! $c->ok ) { return null; }
+		$wk = self::up( DBD_Router::week_label( $s['week'] ) );
+		if ( $k === 'final' ) { self::draw_game_final( $c, $s, $wk ); } elseif ( $k === 'play' ) { self::draw_game_play( $c, $s, $wk ); } else { self::draw_game_leaders( $c, $s, $wk ); }
+		$c->foot(); return $c->done();
+	}
+
+	/** The final: the week, both teams on their colors with the scores (the winner's in red), the notes, the winner's chance to win with the deciding play marked. */
+	private static function draw_game_final( $c, $s, $wk ) {
+		$W = DBD_Tall::W; $sh = $s['sh']; $G = $sh['game']; $tie = $sh['tie'];
+		$c->text( 56, 92, (int) DBD_Data::season() . ' SEASON · ' . $wk . ' · FINAL' . ( ! empty( $G['ot'] ) ? ' · OVERTIME' : '' ), 's', 30, $c->t['mut'], false, 2.2 );
+		$big = 150; $y = 130;
+		foreach ( array( array( $s['away'], (int) $G['as'] ), array( $s['home'], (int) $G['hs'] ) ) as $i => $x ) {
+			$yy = $y + $i * ( $big + 40 ); $win = $x[0] === $s['win']; $nk = self::up( self::nk( $x[0] ) );
+			$c->tile( $x[0], 56, $yy, $big, $big );
+			$c->text( 56 + $big + 34, $yy + $big * 0.70, $nk, 'b', $c->fit( $nk, 'b', $big * 0.62, 560 ), $win || $tie ? $c->t['ink'] : $c->t['mut'] );
+			$c->text( $W - 56, $yy + $big * 0.86, (string) $x[1], 'b', $big * 1.08, $win ? $c->t['red'] : ( $tie ? $c->t['ink'] : $c->t['mut'] ), true );
+		}
+		$y += 2 * $big + 40;
+		$nt = implode( '   ·   ', array_map( function ( $x ) { return self::up( $x ); }, (array) ( $G['notes'] ?? array() ) ) );
+		if ( $nt !== '' ) { $c->text( 56, $y + 50, $nt, 's', $c->fit( $nt, 's', 32, $W - 112 - mb_strlen( $nt ) * 1.6 ), $c->t['red'], false, 1.6 ); }
+		$y += 92; $c->rect( 56, $y, $W - 112, 2, $c->t['line'] );
+		$c->text( 56, $y + 62, self::up( str_replace( '’', "'", (string) $G['sub'] ) ), 's', 30, $c->t['mut'], false, 1.8 );
+		$x0 = 56; $y0 = $y + 96; $w = $W - 112; $h = 380; $len = max( 3600, (int) ( $G['len'] ?? 3600 ) );
+		foreach ( array( 0, 0.5, 1 ) as $v ) { $c->rect( $x0, $y0 + $h * ( 1 - $v ), $w, $v === 0.5 ? 3 : 1, $v === 0.5 ? $c->t['mut'] : $c->t['line'] ); }
+		$c->text( $x0 + 4, $y0 + $h / 2 - 10, '50%', 'm', 22, $c->t['mut'] );
+		for ( $q = 1; $q <= ( $len > 3600 ? 4 : 3 ); $q++ ) { $c->rect( $x0 + $w * $q * 900 / $len, $y0, 1, $h, $c->t['line'] ); }
+		for ( $q = 0; $q < 4; $q++ ) { $l = 'Q' . ( $q + 1 ); $c->text( $x0 + $w * ( $q + 0.5 ) * 900 / $len - $c->w( $l, 's', 28 ) / 2, $y0 + $h + 40, $l, 's', 28, $c->t['mut'], false, 1.4 ); }
+		if ( $len > 3600 || ! empty( $G['ot'] ) ) { $c->text( $x0 + $w, $y0 + $h + 40, 'OT', 's', 28, $c->t['mut'], true, 1.4 ); }  /* the record can stop at the end of regulation; the line's last step is then the overtime */
+		$P = array(); foreach ( (array) ( $G['line'] ?? array() ) as $pt ) { $P[] = array( $x0 + $w * (float) $pt[0], $y0 + $h * ( 1 - (int) $pt[1] / 1000 ) ); }
+		if ( count( $P ) >= 2 ) { $c->path( $P, $c->t['red'], 6 ); }
+		$p = $sh['play']; $j = $sh['j'];
+		if ( $p && $j !== null && isset( $P[ $j ] ) ) {
+			list( $px, $py ) = $P[ $j ]; $c->ring( $px, $py, 15, $c->t['bg'], $c->t['ink'], 6 );
+			list( $clk ) = self::game_clock( $sh ); $lab = $clk . ' · ' . $p['ah'] . ' to ' . $p['bh']; $sub = (string) $p['head'];
+			$lw = min( $w, max( $c->w( $lab, 'b', 36 ), $c->w( $sub, 'p', 26 ) ) + 36 ); $bx = $px > $x0 + $w * 0.55 ? $px - $lw - 28 : $px + 28; $by = $py < $y0 + $h * 0.45 ? $py + 26 : $py - 112;
+			$bx = max( $x0, min( $bx, $x0 + $w - $lw ) ); $c->rect( $bx, $by, $lw, 92, $c->t['row'] );
+			$c->text( $bx + 18, $by + 42, $lab, 'b', 36, $c->t['ink'] ); $c->text( $bx + 18, $by + 76, $sub, 'p', $c->fit( $sub, 'p', 26, $lw - 36 ), $c->t['mut'] );
+		}
+	}
+
+	/** The play on the field, as the video draws it (scenes-yt.html's field()): end zones, yard lines, the line of scrimmage and to gain, the path. */
+	private static function game_field( $c, $F, $x0, $y0, $w, $h ) {
+		$s = $w / 120; $X = function ( $yd ) use ( $x0, $s ) { return $x0 + ( (float) $yd + 10 ) * $s; }; $cy = $y0 + $h / 2; $wh = '#ffffff'; $gr = '#2c4a35'; $gold = '#f2c94c'; $red = '#ff4d55';
+		$c->rect( $x0, $y0, $w, $h, $gr ); $c->rect( $x0, $y0, 10 * $s, $h, $F['lc'] ); $c->rect( $X( 100 ), $y0, 10 * $s, $h, $F['rc'] );
+		foreach ( array( array( $F['ln'], $F['lc'], $x0 + 5 * $s, 90 ), array( $F['rn'], $F['rc'], $X( 105 ), -90 ) ) as $e ) {
+			$c->turned( $e[2], $cy, self::up( $e[0] ), 's', 34, DBD_Tall::mix( $e[1], DBD_Tall::on( $e[1] ), 0.86 ), $e[3] );
+		}
+		for ( $yd = 0; $yd <= 100; $yd += 5 ) {
+			$ten = $yd % 10 === 0; $c->rect( $X( $yd ) - ( $ten ? 1.5 : 1 ), $y0, $ten ? 3 : 2, $h, DBD_Tall::mix( $gr, $wh, $ten ? 0.5 : 0.22 ) );
+			if ( $ten && $yd > 0 && $yd < 100 ) { $t = (string) ( $yd <= 50 ? $yd : 100 - $yd ); $c->text( $X( $yd ) - $c->w( $t, 's', 30 ) / 2, $y0 + $h - 22, $t, 's', 30, DBD_Tall::mix( $gr, $wh, 0.75 ) ); }
+		}
+		$c->rect( $X( $F['los'] ) - 2.5, $y0, 5, $h, $wh );
+		if ( isset( $F['ltg'] ) && $F['ltg'] !== null && $F['ltg'] >= 0 && $F['ltg'] <= 100 ) { for ( $k = 0; $k < $h; $k += 24 ) { $c->rect( $X( $F['ltg'] ) - 2.5, $y0 + $k, 5, min( 14, $h - $k ), $gold ); } }
+		$a = $X( $F['los'] ); $tip = null; $mark = null; $dir = (int) ( $F['dir'] ?? 1 ); $end = $F['end'] ?? null; $air = $F['air'] ?? null;
+		if ( $F['k'] === 'fg' ) {
+			$b = $dir > 0 ? $X( 110 ) - 6 : $X( -10 ) + 6; $kx = $X( $F['kick'] );
+			if ( ! empty( $F['blocked'] ) ) { $e = $kx + ( $a - $kx ) * 1.4; $pts = DBD_Tall_Canvas::quad( array( $kx, $cy ), array( ( $kx + $e ) / 2, $cy - 50 ), array( $e, $cy - 20 ) ); $tip = array( $e, $cy - 20 ); $mark = 'BLOCKED'; }
+			else { $pts = DBD_Tall_Canvas::quad( array( $kx, $cy ), array( ( $kx + $b ) / 2, $cy - 230 * $h / 420 ), array( $b, $cy ) ); $tip = array( $b, $cy ); $mark = ! empty( $F['good'] ) ? 'GOOD' : 'NO GOOD'; }
+			$c->rect( $b - 4, $cy - 46, 9, 92, $gold ); $c->path( $pts, $red, 8 );
+		} elseif ( $F['k'] === 'sack' && $end !== null ) {
+			$e = $X( $end ); $c->path( DBD_Tall_Canvas::quad( array( $a, $cy ), array( ( $a + $e ) / 2, $cy - 120 ), array( $e, $cy ) ), $red, 8 ); $tip = array( $e, $cy ); $mark = 'SACK';
+		} elseif ( $air !== null ) {
+			$cc = $X( $air ); $side = array( 'left' => -1, 'right' => 1 )[ (string) ( $F['loc'] ?? '' ) ] ?? 0; $ya = $cy + $side * $dir * 95 * $h / 420;
+			$c->path( DBD_Tall_Canvas::quad( array( $a, $cy ), array( ( $a + $cc ) / 2, min( $cy, $ya ) - min( 170, 30 + abs( $cc - $a ) * 0.45 ) ), array( $cc, $ya ) ), $red, 8 ); $tip = array( $cc, $ya );
+			if ( $F['k'] === 'comp' && $end !== null && abs( $X( $end ) - $cc ) > 4 ) { $c->path( array( array( $cc, $ya ), array( $X( $end ), $ya ) ), $red, 8 ); $tip = array( $X( $end ), $ya ); }
+			$mark = $F['k'] === 'int' ? 'INTERCEPTED' : ( ! empty( $F['td'] ) ? 'TOUCHDOWN' : null );
+		} elseif ( $end !== null ) {
+			$e = $X( $end ); $c->path( array( array( $a, $cy ), array( $e, $cy ) ), $red, 8 ); $tip = array( $e, $cy ); $mark = ! empty( $F['td'] ) ? 'TOUCHDOWN' : null;
+		}
+		if ( $tip ) { $c->ring( $tip[0], $tip[1], 15, $wh, $red, 6 ); }
+		if ( $mark && $tip ) { $mx = max( $X( 0 ) + 120, min( $tip[0], $X( 100 ) - 120 ) ); $c->text( $mx - $c->w( $mark, 'b', 40 ) / 2, $y0 + 58, $mark, 'b', 40, $wh ); }
+	}
+
+	/** The play that decided it: its down and distance, the field, the play-by-play line, the winner's chance before and after. */
+	private static function draw_game_play( $c, $s, $wk ) {
+		$W = DBD_Tall::W; $H = DBD_Tall::H; $p = $s['sh']['play'];
+		$y = $c->title( array( 'THE PLAY THAT DECIDED IT' ), self::up( $s['name'] ) . ' · ' . $wk, 56, $W - 112, 128, 96 );
+		$head = self::up( $p['head'] ); $c->text( 56, $y + 92, $head, 'b', $c->fit( $head, 'b', 64, $W - 112 ), $c->t['ink'] );
+		$c->text( 56, $y + 142, (string) $p['sub'], 'p', $c->fit( (string) $p['sub'], 'p', 30, $W - 112 ), $c->t['mut'] );
+		$fy = $y + 180; $yy = $fy + 440 + 50;
+		if ( ! empty( $p['field'] ) ) {
+			self::game_field( $c, $p['field'], 56, $fy, $W - 112, 440 );
+			foreach ( array_slice( $c->wrap( (string) $p['desc'], 'p', 30, $W - 112 ), 0, 3 ) as $l ) { $c->text( 56, $yy, $l, 'p', 30, $c->t['ink'] ); $yy += 42; }
+		} else {  /* a play the video couldn't place on the field: its line, large */
+			$yy = $fy + 60; foreach ( array_slice( $c->wrap( (string) $p['desc'], 'p', 40, $W - 112 ), 0, 9 ) as $l ) { $c->text( 56, $yy, $l, 'p', 40, $c->t['ink'] ); $yy += 56; }
+		}
+		$my = $H - 300; $c->text( 56, $my, self::up( str_replace( '’', "'", $p['who'] . ' chance to win' ) ), 's', 30, $c->t['mut'], false, 1.8 );
+		$c->text( 56, $my + 112, (string) $p['ah'], 'b', 120, $c->t['mut'] ); $ax = 56 + $c->w( (string) $p['ah'], 'b', 120 ) + 34;
+		$c->text( $ax, $my + 100, '→', 'p', 72, $c->t['mut'] ); $c->text( $ax + 100, $my + 112, (string) $p['bh'], 'b', 120, $c->t['red'] );
+		$c->rect( 56, $my + 140, $W - 112, 18, $c->t['line'] ); $c->rect( 56, $my + 140, ( $W - 112 ) * (int) $p['wb'] / 100, 18, $c->t['red'] ); $c->rect( 56, $my + 140, ( $W - 112 ) * (int) $p['wa'] / 100, 18, $c->t['mut'] );
+	}
+
+	/** The game's leaders: passing, rushing and receiving, each on a row with the team's logo tile, the full name and the stat line. */
+	private static function draw_game_leaders( $c, $s, $wk ) {
+		$W = DBD_Tall::W; $y = $c->title( array( 'GAME LEADERS' ), self::up( $s['name'] ) . ' · ' . $wk . ' · FINAL', 56, $W - 112, 128, 96 ) + 40; $bh = 270;
+		foreach ( $s['leaders'] as $j => $x ) {
+			$yy = $y + $j * ( $bh + 26 ); $c->rect( 56, $yy, $W - 112, $bh, $c->t['row'] );
+			$c->text( 92, $yy + 64, $x[0], 's', 30, $c->t['red'], false, 2.4 ); $c->tile( $x[1], 92, $yy + 96, 140, 140 );
+			$nm = self::up( $x[2] ); $c->text( 268, $yy + 160, $nm, 'b', $c->fit( $nm, 'b', 76, $W - 112 - 250 ), $c->t['ink'] );
+			$c->text( 268, $yy + 214, $x[3], 'p', $c->fit( $x[3], 'p', 34, $W - 112 - 250 ), $c->t['mut'] );
+		}
+	}
+
 	/* ------------------------------------------------------------------ the toolbar item and the panel */
 
-	const BAR = array( 'p' => 'Share player', 'team' => 'Share team', 'po' => 'Share standings', 'pw' => 'Share rankings' );
+	const BAR = array( 'p' => 'Share player', 'team' => 'Share team', 'po' => 'Share standings', 'pw' => 'Share rankings', 'game' => 'Share game' );
 
 	/** The toolbar item, for an admin on a page with something to share. */
 	public static function bar( $bar ) {
@@ -459,8 +634,8 @@ class DBD_Share {
 		wp_enqueue_script( 'dbd-share-player', DBD_URL . 'assets/share-player.js', array(), DBD_VERSION, true );
 	}
 
-	/** The record each network keeps for one post a week: a player or a team (any of its graphics), or one standings graphic. */
-	public static function job_key( $id, $k = '' ) { return 'share-' . (int) DBD_Data::season() . '-w' . (int) DBD_Data::through_week() . '-' . $id . ( $id === 'po' ? '-' . $k : '' ); }
+	/** The record each network keeps for one post a week: a player or a team (any of its graphics), or one standings graphic; a game's graphic, once (SCOPE §111). */
+	public static function job_key( $id, $k = '' ) { if ( strpos( (string) $id, 'game-' ) === 0 ) { return 'share-' . (int) DBD_Data::season() . '-' . $id . '-' . $k; } return 'share-' . (int) DBD_Data::season() . '-w' . (int) DBD_Data::through_week() . '-' . $id . ( $id === 'po' ? '-' . $k : '' ); }
 
 	/**
 	 * What the panel needs: the buttons in rows (a player's or team's best three; the playoffs page's picture, conferences and divisions),
@@ -475,7 +650,7 @@ class DBD_Share {
 			$rows[ (int) $x['row'] ][] = array( 'k' => $x['k'], 'lab' => $x['lab'], 'rank' => $x['rank'] ?? '', 'text' => $x['text'], 'img' => self::img_url( $s['id'], $x['k'] ), 'file' => $x['file'], 'posted' => (object) $done );
 		}
 		$nets = array(); foreach ( self::NETS as $n => $name ) { list( $on ) = self::net_state( $n, '' ); $nets[] = array( 'n' => $n, 'name' => $name, 'on' => $on ); }
-		return array( 'id' => $s['id'], 'name' => $s['name'], 'kind' => $s['kind'], 'url' => self::page_link( $s ), 'lab' => in_array( $s['kind'], array( 'po', 'pw' ), true ) ? 'Graphic' : 'Stat', 'rows' => array_values( array_filter( $rows ) ), 'nets' => $nets,
+		return array( 'id' => $s['id'], 'name' => $s['name'], 'kind' => $s['kind'], 'url' => self::page_link( $s ), 'lab' => in_array( $s['kind'], array( 'po', 'pw', 'game' ), true ) ? 'Graphic' : 'Stat', 'rows' => array_values( array_filter( $rows ) ), 'nets' => $nets,
 			'ajax' => function_exists( 'admin_url' ) ? admin_url( 'admin-ajax.php' ) : '', 'nonce' => function_exists( 'wp_create_nonce' ) ? wp_create_nonce( self::NONCE ) : '' );
 	}
 
@@ -519,8 +694,11 @@ class DBD_Share {
 		$l = (string) ( $j['link'] ?? '' ); return array( (bool) $on, $l !== '' ? $l : '#' );  /* posted, even where the network gave no link back */
 	}
 
-	/** The Instagram caption: the text, the bio line, then #NFL and the team. */
-	public static function caption( $s, $text ) { return $text . "\n\nLink in bio (downbydown.com)\n\n#NFL" . ( ! empty( $s['team'] ) ? ' ' . DBD_Pack::tag( $s['team'] ) : '' ); }
+	/** The Instagram caption: the text, the bio line, then #NFL and the team (a game's two teams). */
+	public static function caption( $s, $text ) {
+		$tm = ( $s['kind'] ?? '' ) === 'game' ? array( $s['away'], $s['home'] ) : array_filter( array( (string) ( $s['team'] ?? '' ) ) );
+		return $text . "\n\nLink in bio (downbydown.com)\n\n#NFL" . implode( '', array_map( function ( $t ) { return ' ' . DBD_Pack::tag( $t ); }, $tm ) );
+	}
 
 	/** Post one graphic to one of Down by Down's networks: array( link, error ). $id: a player id, team-MIN or po. */
 	public static function post( $id, $k, $net ) {

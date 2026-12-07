@@ -75,8 +75,9 @@
       fetch(D.ajax, { method: 'POST', body: f, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) {
         if (j && j.success) {
           var l = j.data && j.data.link; li.innerHTML = esc(name) + ': <b>posted</b>' + (l ? ' · <a href="' + esc(l) + '" target="_blank" rel="noopener">View post</a>' : '');
-          (D.kind === 'po' ? [s] : I).forEach(function (x) { if (!x.posted || Array.isArray(x.posted)) x.posted = {}; x.posted[n] = l || '#'; });  /* a player's or team's week is one post per network, whichever stat (Greptile, PR #181) */
-          if (D.kind !== 'po' || cur() === s) nets(n);
+          var one = D.kind === 'po' || D.kind === 'game';  /* a standings graphic and a game's graphic (SCOPE §111) each post once; a player's or team's week is one post per network, whichever stat (Greptile, PR #181) */
+          (one ? [s] : I).forEach(function (x) { if (!x.posted || Array.isArray(x.posted)) x.posted = {}; x.posted[n] = l || '#'; });
+          if (!one || cur() === s) nets(n);
         } else { li.innerHTML = esc(name) + ': <span class="dbs-fail">failed</span>, ' + esc((j && j.data && j.data.err) || 'no answer') + '. Tick it and press Post now to try again.'; }
       }).catch(function () { li.innerHTML = esc(name) + ': <span class="dbs-fail">no answer</span>. It may still have posted: reload before trying again.'; })
         .then(function () { if (--left === 0) now.disabled = false; });
