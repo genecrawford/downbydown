@@ -421,5 +421,22 @@ class DBD_RecapYT {
 		return array_merge( $base, array( 'kind' => self::KIND, 'scenes' => $sc, 'teams' => array_values( array_unique( array_filter( $teams ) ) ),
 			'thumb' => array( 'label' => $base['label'], 'away' => $lede['away'] ?? '', 'home' => $lede['home'] ?? '', 'head' => $head ) ) );
 	}
+	/**
+	 * One game for Share game (SCOPE §111), from the video's own scenes so the two can't disagree: the game scene (title, notes, the winner's
+	 * line), the sentence the video tells the game with ('' for a game with none), and the play that raised the winner's chance the most,
+	 * as the video draws it, with the point it marks on the line and its clock. $g: the week file's game.
+	 */
+	public static function share_game( $g, $n ) {
+		$sc = self::game_scenes( $g, (int) $n ); $game = $sc[0]; $plays = array_slice( $sc, 1 ); $tie = DBD_Recap::winner( $g ) === '';
+		$tg = DBD_Recap::tags( $g ); $story = ( ! $tie && ( isset( $tg['upset'], $g['pre_w'] ) || isset( $tg['comeback'], $g['low'] ) ) ) || (int) ( $g['lc'] ?? 0 ) >= 2;
+		$o = array( 'game' => $game, 'tie' => $tie, 'story' => $story ? (string) ( $game['lines'][1][1] ?? '' ) : '', 'play' => null, 'j' => null, 'q' => 0, 'rem' => 0 );
+		if ( $tie || ! $plays ) { return $o; }
+		list( $w ) = DBD_Recap::wl( $g ); $wp = DBD_Data::win_prob( array( 'week' => (int) $n, 'id' => $g['id'] ) ); $picks = self::picks( $wp, $g, $w ); $bi = 0;
+		foreach ( $picks as $i => $x ) { if ( abs( (int) $x[1] ) > abs( (int) $picks[ $bi ][1] ) ) { $bi = $i; } }  /* picks are the winner's gains, so the largest change is the largest gain */
+		if ( ! isset( $picks[ $bi ], $plays[ $bi ] ) ) { return $o; }
+		$sec = (int) $wp['s'][ (int) $picks[ $bi ][0] ][0]; $q = $sec >= 3600 ? 5 : intdiv( $sec, 900 ) + 1; $rem = $q === 5 ? max( 0, 600 - ( $sec - 3600 ) ) : max( 0, 900 * $q - $sec );
+		return array_merge( $o, array( 'play' => $plays[ $bi ], 'j' => $game['marks'][ $bi ]['j'] ?? null, 'q' => $q, 'rem' => $rem ) );
+	}
+
 	private static function game_scenes_title( $g ) { list( $w, $l, $ws, $ls ) = DBD_Recap::wl( $g ); return DBD_Recap::nick( $w ) . ' ' . $ws . ', ' . DBD_Recap::nick( $l ) . ' ' . $ls; }
 }

@@ -451,6 +451,27 @@ class DBD_Tall_Canvas {
 		imagesetthickness( $this->im, 1 );
 	}
 	public function dot( $x, $y, $rad ) { $S = self::S; $d = (int) ( 2 * $rad * $S ); imagefilledellipse( $this->im, (int) ( $x * $S ), (int) ( $y * $S ), $d, $d, $this->col( $this->t['bg'] ) ); imagefilledellipse( $this->im, (int) ( $x * $S ), (int) ( $y * $S ), $d - 12, $d - 12, $this->col( $this->t['red'] ) ); }
+	/** A line through points, $wd wide, with round joins (SCOPE §111: the play's path and the chance-to-win line). */
+	public function path( $pts, $c, $wd ) {
+		$S = self::S; $col = $this->col( $c ); $d = (int) round( $wd * $S ); imagesetthickness( $this->im, $d ); $prev = null;
+		foreach ( $pts as $p ) { $q = array( (int) round( $p[0] * $S ), (int) round( $p[1] * $S ) ); if ( $prev ) { imageline( $this->im, $prev[0], $prev[1], $q[0], $q[1], $col ); } imagefilledellipse( $this->im, $q[0], $q[1], $d, $d, $col ); $prev = $q; }
+		imagesetthickness( $this->im, 1 );
+	}
+	/** The points of a quadratic curve from p0 through the pull of p1 to p2. */
+	public static function quad( $p0, $p1, $p2, $n = 60 ) {
+		$o = array(); for ( $i = 0; $i <= $n; $i++ ) { $t = $i / $n; $u = 1 - $t; $o[] = array( $u * $u * $p0[0] + 2 * $u * $t * $p1[0] + $t * $t * $p2[0], $u * $u * $p0[1] + 2 * $u * $t * $p1[1] + $t * $t * $p2[1] ); } return $o;
+	}
+	/** A filled dot with a ring round it. */
+	public function ring( $x, $y, $rad, $fill, $ring, $rw = 5 ) {
+		$S = self::S; $d = (int) round( 2 * $rad * $S ); imagefilledellipse( $this->im, (int) round( $x * $S ), (int) round( $y * $S ), $d, $d, $this->col( $ring ) );
+		$e = (int) round( 2 * ( $rad - $rw ) * $S ); imagefilledellipse( $this->im, (int) round( $x * $S ), (int) round( $y * $S ), $e, $e, $this->col( $fill ) );
+	}
+	/** Text turned a quarter, centered on cx,cy: 90 reads upward, -90 downward. */
+	public function turned( $cx, $cy, $t, $f, $px, $c, $ang ) {
+		$S = self::S; $w = $this->w( $t, $f, $px ); $h = $px * 0.7;
+		$x = $ang > 0 ? $cx + $h / 2 : $cx - $h / 2; $y = $ang > 0 ? $cy + $w / 2 : $cy - $w / 2;
+		imagettftext( $this->im, $this->size( $px ), $ang, (int) round( $x * $S ), (int) round( $y * $S ), $this->col( $c ), $this->F[ $f ], (string) $t );
+	}
 	/** The footer: the logo with its white backing keyed out (its grey type turned white on Black), and the site's address. */
 	public function foot( $x0 = 56, $x1 = null, $y = null ) {
 		$x1 = $x1 ?? self::W - 56; $y = $y ?? self::H - 50; $S = self::S; $p = DBD_PATH . 'assets/card-logo.png'; $lg = is_readable( $p ) ? @imagecreatefrompng( $p ) : false;

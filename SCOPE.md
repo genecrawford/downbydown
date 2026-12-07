@@ -4235,3 +4235,26 @@ Gene: a weekly widescreen version of about 4 to 5 minutes for YouTube; the top g
 
 **The Share pack:** a YouTube entry under Also ready (regular season and playoffs) with the video, Download video / thumbnail / captions, Make it now / again, and the YouTube title and description to copy. Nothing posts on its own. Custom thumbnails need the channel's phone verification in YouTube Studio.
 
+
+## §111 Share a game from the toolbar (2.69.0; scoped 2026-12-07, `mockup-v86/`; all decided)
+
+Gene: "How about a game recap social post? Like we've done with the player pages but for the game(s)?" Built as scoped in `mockup-v86/scope.md`.
+
+**The same as §103 and §105, on a finished game's page:** an admin-only toolbar item, **Share game**, once the game is final (playoff games too). It opens the same panel: the graphic in the week's look, buttons to switch it, the text, Share…, Download graphic, Copy text, Post as Down by Down (all four) and Post from your own account. Nothing is printed for visitors.
+
+**The three graphics (1080 × 1350):**
+1. **The final:** the week and FINAL (and OVERTIME); both teams on their colors with the score, the winner's in red; the game's notes (upset, comeback, overtime), as the weekly post and the videos use them; the winner's chance to win play by play with the deciding play marked by its clock and jump ("Q4 0:07 · 57% to 99%").
+2. **The deciding play:** the play drawn on the field as the YouTube video draws it (down and distance, the line of scrimmage, the line to gain, the path, and GOOD, BLOCKED, TOUCHDOWN or INTERCEPTED), the play-by-play line, and the winner's chance before and after. A play the video can only place by its clock shows its line large instead of the field.
+3. **Game leaders:** passing, rushing and receiving, each with the team's logo tile, the full name and the stat line; the leaders the game's link preview picks.
+
+**The deciding play** is the one that raised the winner's chance the most: the biggest of the video's deciding plays (§110), so kneels, spikes, timeouts and wiped-out plays are skipped. A tie has no winner, so it gets only the final and the leaders.
+
+**The texts**, each followed by the game page's link:
+- The final: the score, then the game's sentence from the video ("Eagles 39, Cowboys 38. The Eagles were 24% to win at kickoff, and their chance fell under 1% in the third quarter, down 31 to 10."). A game without one says how it was won (came back, upset, in overtime, outlasted, held, edged, routed); a plain win is the score alone; a tie adds "It ended in a tie."
+- The deciding play: "The play that decided Eagles 39, Cowboys 38: a 59-yard field goal, with 0:07 left in the fourth quarter. The Eagles' chance to win went from 57% to 99%." (Q1 to Q3 say "in the second quarter", overtime "in overtime".)
+- Game leaders: "Eagles 39, Cowboys 38. The leaders: Joe Milton III, 331 passing yards and 3 TDs; …"
+- The Instagram caption tags both teams.
+
+**Built:** `DBD_Share` gains a game kind, `game-{id}` (`game_subject`, `game_leaders`, `game_items`, `draw_game`), from `DBD_RecapYT::share_game()` (the video's own game scene and play scene, so the graphic can't disagree with the video) and the box score. The field is drawn in GD with the canvas's new `path`, `quad`, `ring` and `turned`. Card keys `share-game-{id}-{final|play|leaders}-{look}`; post records `share-{season}-game-{id}-{which}`, one per network per graphic per game. The panel marks only the posted graphic as posted. Left out: upcoming games (Keys to the game covers them), automatic posting, headshots.
+
+**Tests** (`view_harness.php share`): every game of the last complete week draws all three graphics at 1080 × 1350 in both looks; the deciding play is one of the video's and none of the video's raised the chance more; the texts; a tie gets only the final and the leaders; an upcoming game gets no Share game; a visitor gets nothing.
