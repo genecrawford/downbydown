@@ -535,6 +535,11 @@ class DBD_Share {
 		$nt = implode( '   ·   ', array_map( function ( $x ) { return self::up( $x ); }, (array) ( $G['notes'] ?? array() ) ) );
 		if ( $nt !== '' ) { $c->text( 56, $y + 50, $nt, 's', $c->fit( $nt, 's', 32, $W - 112 - mb_strlen( $nt ) * 1.6 ), $c->t['red'], false, 1.6 ); }
 		$y += 92; $c->rect( 56, $y, $W - 112, 2, $c->t['line'] );
+		if ( count( (array) ( $G['line'] ?? array() ) ) < 2 ) {  /* no chance-to-win record (playoff games have none): the game's sentence in the chart's place (Greptile, PR #193) */
+			$it = self::item( $s, 'final' ); $tx = trim( substr( (string) ( $it['text'] ?? '' ), strlen( $s['name'] . '.' ) ) );
+			$yy = $y + 90; foreach ( array_slice( $c->wrap( $tx, 'p', 44, $W - 112 ), 0, 8 ) as $l ) { $c->text( 56, $yy, $l, 'p', 44, $c->t['ink'] ); $yy += 62; }
+			return;
+		}
 		$c->text( 56, $y + 62, self::up( str_replace( '’', "'", (string) $G['sub'] ) ), 's', 30, $c->t['mut'], false, 1.8 );
 		$x0 = 56; $y0 = $y + 96; $w = $W - 112; $h = 380; $len = max( 3600, (int) ( $G['len'] ?? 3600 ) );
 		foreach ( array( 0, 0.5, 1 ) as $v ) { $c->rect( $x0, $y0 + $h * ( 1 - $v ), $w, $v === 0.5 ? 3 : 1, $v === 0.5 ? $c->t['mut'] : $c->t['line'] ); }
