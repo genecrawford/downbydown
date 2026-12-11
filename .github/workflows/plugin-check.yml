@@ -343,7 +343,7 @@ jobs:
           php tools/view_harness.php data player 00-0036322
           php tools/view_harness.php data player 00-0033293
           php tools/view_harness.php data player 00-0035228
-          php tools/view_harness.php data player 00-0036259
+          php tools/view_harness.php data player 00-0036425
           php tools/view_harness.php data player 00-0034857
           php tools/view_harness.php data players
           php tools/view_harness.php data team MIN
@@ -558,7 +558,7 @@ jobs:
           php tools/card_harness.php data 00-0036322 card-wr.png
           php tools/card_harness.php data 00-0033293 card-rb.png
           php tools/card_harness.php data 00-0035228 card-qb.png
-          php tools/card_harness.php data 00-0036259 card-ungraded.png
+          php tools/card_harness.php data 00-0036425 card-ungraded.png
           # the 1.19.0 cards (SCOPE §43): the latest final, the next game still to play, a team, the hub and the latest week in review,
           # with logos and photos (as the live site has them) and once without, through the same render() the live route calls
           read -r FIN PRE WK <<<"$(python3 - <<'PY'

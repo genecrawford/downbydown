@@ -63,6 +63,10 @@ class DBD_Instagram {
 	public static function sanitize( $v ) { return array( 'on' => is_array( $v ) && ! empty( $v['on'] ), 'account' => self::clean_account( is_array( $v ) ? ( $v['account'] ?? '' ) : '' ), 'via' => is_array( $v ) && ( $v['via'] ?? '' ) === 'buffer' ? 'buffer' : 'meta' ); }
 	/** Posting through Buffer (SCOPE §112): chosen in the settings and connected. */
 	public static function buffer() { return self::settings()['via'] === 'buffer' && class_exists( 'DBD_Buffer' ) && DBD_Buffer::connected(); }
+	/** A post Buffer may still make (one it holds, or one whose answer was lost) is finished through Buffer, whatever the route now (Greptile, PR #194). */
+	private static function buffer_open( $job ) { return ! empty( $job['bpost'] ) || ! empty( $job['bunsure'] ); }
+	const UNSURE = 'Buffer may have taken the last try without answering. Look in Buffer’s Sent posts for Instagram; if it isn’t there, press Try again';
+	const UNSURE_SHARE = 'Buffer may have taken this without answering. Look in Buffer’s Sent posts for Instagram; if it isn’t there, press Post again.';
 	/** The Instagram account ID a Unified-login token posts as: digits only. */
 	public static function clean_account( $v ) { return is_scalar( $v ) ? (string) preg_replace( '/\D/', '', (string) $v ) : ''; }
 	/** Which kind a token is: 'fb' for Unified login's EAA… (graph.facebook.com, never runs out), 'ig' for Instagram login's. */
@@ -125,7 +129,7 @@ class DBD_Instagram {
 		$new = self::sanitize( is_array( $p[ self::OPT_SET ] ?? null ) ? $p[ self::OPT_SET ] : array() ); update_option( self::OPT_SET, $new );
 		/* Buffer first (SCOPE §112), so a key pasted with Buffer chosen counts in the same save */
 		$berr = class_exists( 'DBD_Buffer' ) ? DBD_Buffer::save( $p ) : '';
-		if ( $new['via'] === 'buffer' && ! self::buffer() ) { update_option( self::OPT_SET, array_merge( $new, array( 'via' => 'meta' ) ) ); $berr = ( $berr !== '' ? rtrim( $berr, '.' ) . '. ' : '' ) . 'Instagram stays on the Meta app until Buffer is connected.'; }
+		if ( $new['via'] === 'buffer' && ! self::buffer() ) { $new['via'] = 'meta'; update_option( self::OPT_SET, $new ); $berr = ( $berr !== '' ? rtrim( $berr, '.' ) . '. ' : '' ) . 'Instagram stays on the Meta app until Buffer is connected.'; }
 		$merr = self::save_meta( $p, $new, $acc0, $it0 );
 		return $berr === '' ? $merr : ( $merr === '' ? $berr : rtrim( $berr, '.' ) . '. ' . $merr );
 	}
@@ -302,7 +306,7 @@ class DBD_Instagram {
 		$kp = self::parse( $key ); if ( ! $kp ) { return array( '', 'not a post key' ); }
 		list( , $n, $slot ) = $kp; $t = self::token(); $uid = (string) ( $t['user_id'] ?? '' );
 		$items = self::items_of( $n, $slot ); if ( ! $items ) { return array( '', 'there’s no ' . self::label( $slot ) . ' for Week ' . $n ); }
-		if ( self::buffer() ) {  /* SCOPE §112: the same post, through Buffer */
+		if ( self::buffer() || self::buffer_open( self::job( $key ) ?: array() ) ) {  /* SCOPE §112: the same post, through Buffer */
 			if ( $slot === 'carousel' && count( $items ) > 1 ) { $media = array_map( function ( $it ) use ( $n ) { return array( 'image', self::image( $n, $it ) ); }, $items ); $type = 'carousel'; }
 			elseif ( ! empty( $items[0]['video'] ) ) { $media = array( array( 'video', (string) $items[0]['video'] ) ); $type = 'reel'; }
 			else { $media = array( array( 'image', self::image( $n, $items[0] ) ) ); $type = 'post'; }
@@ -357,9 +361,10 @@ class DBD_Instagram {
 			/* read the record again now the lock is ours, from the database itself: a press that finished meanwhile has posted it, and this
 			   request's option cache wouldn't show that (Greptile, PR #179; the other three clients' fresh_job()) */
 			$job = self::fresh_share_job( $key ) ?: array(); if ( ( $job['state'] ?? '' ) === 'sent' ) { return array( (string) ( $job['link'] ?? '' ), '' ); }
-			if ( self::buffer() ) {  /* SCOPE §112 */
+			if ( ! empty( $job['bunsure'] ) && ( $job['err'] ?? '' ) === self::UNSURE_SHARE ) { self::job_set( $key, array( 'bunsure' => 0 ) ); }  /* pressed again after being told to look in Buffer */
+			if ( self::buffer() || self::buffer_open( self::job( $key ) ?: array() ) ) {  /* SCOPE §112 */
 				list( $link, $err ) = self::via_buffer( $key, (string) $caption, array( array( 'image', (string) $image_url ) ), 'post' );
-				if ( $err !== '' ) { return array( '', self::share_fail( $key, strpos( $err, 'IN_PROGRESS' ) !== false ? 'Buffer is still posting it. Press Post again in a minute for its link.' : $err ) ); }
+				if ( $err !== '' ) { return array( '', self::share_fail( $key, strpos( $err, 'IN_PROGRESS' ) !== false ? 'Buffer is still posting it. Press Post again in a minute for its link.' : ( $err === self::UNSURE ? self::UNSURE_SHARE : $err ) ) ); }
 				self::job_set( $key, array( 'state' => 'sent', 'link' => $link, 'sent_at' => time(), 'auto' => true ) );
 				return array( $link, '' );
 			}
@@ -394,6 +399,8 @@ class DBD_Instagram {
 	 */
 	private static function via_buffer( $key, $caption, $media, $type ) {
 		$job = self::job( $key ) ?: array(); $what = $type === 'reel' ? 'the video' : ( count( $media ) > 1 ? 'the images' : 'the image' );
+		if ( ! DBD_Buffer::connected() ) { return array( '', 'Buffer still has this post open; connect Buffer again to finish it' ); }
+		if ( ! empty( $job['bunsure'] ) && empty( $job['bpost'] ) ) { return array( '', self::UNSURE ); }  /* never made again until someone has looked (Try again clears it) */
 		$bp = (string) ( $job['bpost'] ?? '' );
 		if ( $bp !== '' ) {
 			list( $p, $err ) = DBD_Buffer::read( $bp );
@@ -403,6 +410,7 @@ class DBD_Instagram {
 			if ( $st === 'sending' || $st === 'scheduled' ) { return array( '', 'Buffer is still posting it (IN_PROGRESS)' ); }
 			if ( $st !== 'error' ) { return array( '', 'Buffer is holding the post as ' . ( $st !== '' ? $st : 'unknown' ) . '; look at it in Buffer' ); }
 			self::job_set( $key, array( 'bpost' => '', 'bassets' => array() ) ); $job['bassets'] = array();  /* Buffer says it failed: a fresh upload and post */
+			if ( ! self::buffer() ) { return array( '', 'Buffer couldn’t post it; the next try goes through the Meta app' ); }  /* switched back meanwhile */
 		}
 		/* the uploads: kept on the record, so a video still processing is asked about later, not sent again */
 		$ids = array_values( (array) ( $job['bassets'] ?? array() ) ); $st = array();
@@ -423,13 +431,19 @@ class DBD_Instagram {
 		}
 		/* the post, published now; a carousel Buffer won't take goes out as its first slide alone */
 		$assets = array_map( function ( $m, $id ) { return array( $m[0], $id ); }, array_values( $media ), $ids );
-		list( $p, $err ) = DBD_Buffer::create( $caption, $assets, $type );
-		if ( $err !== '' && $type === 'carousel' ) {
-			list( $p, $e2 ) = DBD_Buffer::create( $caption, array( $assets[0] ), 'post' );
-			if ( $e2 === '' ) { self::job_set( $key, array( 'single' => 'Buffer didn’t take the carousel, so the first slide went alone: ' . rtrim( $err, '.' ) ) ); $err = ''; }
+		/* marked first: if the answer is lost the record knows a post may exist, and nothing makes another blindly (Greptile, PR #194) */
+		self::job_set( $key, array( 'bunsure' => time() ) );
+		list( $p, $err, $sure ) = DBD_Buffer::create( $caption, $assets, $type ) + array( null, '', true );
+		if ( $err !== '' && $sure && $type === 'carousel' ) {  /* only a carousel Buffer plainly refused */
+			list( $p, $e2, $sure ) = DBD_Buffer::create( $caption, array( $assets[0] ), 'post' ) + array( null, '', true );
+			if ( $e2 === '' ) { self::job_set( $key, array( 'single' => 'Buffer didn’t take the carousel, so the first slide went alone: ' . rtrim( $err, '.' ) ) ); }
+			$err = $e2;
 		}
-		if ( $err !== '' ) { return array( '', $err ); }
-		self::job_set( $key, array( 'bpost' => (string) $p['id'], 'via' => 'buffer' ) );
+		if ( $err !== '' ) {
+			if ( ! $sure ) { return array( '', self::UNSURE ); }
+			self::job_set( $key, array( 'bunsure' => 0 ) ); return array( '', $err );
+		}
+		self::job_set( $key, array( 'bpost' => (string) $p['id'], 'bunsure' => 0, 'via' => 'buffer' ) );
 		for ( $i = 0; $i < 7; $i++ ) {
 			$s = (string) ( $p['status'] ?? '' ); $link = (string) ( $p['externalLink'] ?? '' );
 			if ( $s === 'sent' && ( $link !== '' || $i >= 2 ) ) { return array( $link, '' ); }  /* the link can lag the send a little */
@@ -553,7 +567,7 @@ class DBD_Instagram {
 	public static function again_action() {
 		$key = sanitize_text_field( wp_unslash( (string) ( $_GET['key'] ?? '' ) ) ); check_admin_referer( 'dbd_ig_again_' . $key ); if ( ! current_user_can( 'manage_options' ) ) { wp_die( 'No.' ); }
 		if ( ! self::parse( $key ) || ! self::job( $key ) ) { self::back( array( 'pack' => 'igerror', 'pack_err' => rawurlencode( 'That post isn’t there.' ) ) ); }
-		self::job_set( $key, array( 'state' => 'retrying: again', 'tries' => 0, 'force' => true ) ); wp_schedule_single_event( time(), self::HOOK, array( $key ) );
+		self::job_set( $key, array( 'state' => 'retrying: again', 'tries' => 0, 'force' => true, 'bunsure' => 0 ) ); wp_schedule_single_event( time(), self::HOOK, array( $key ) );  /* Try again after looking in Buffer */
 		self::back( array( 'pack' => 'igagain' ) );
 	}
 }
