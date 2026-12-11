@@ -4,7 +4,7 @@ Tags: nfl, football, analytics, play-by-play
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 8.0
-Stable tag: 2.69.0
+Stable tag: 2.70.0
 License: GPLv2 or later
 
 How every NFL offense actually plays, drawn on the field from public play-by-play data.
@@ -30,6 +30,9 @@ build calls `POST /wp-json/dbd/v1/sync` with the token shown on Settings > Down 
 Not affiliated with the NFL or any team. No team logos are used; team marks are generated from team colors.
 
 == Changelog ==
+
+= 2.70.0 =
+* Instagram can post through Buffer (SCOPE §112). Share pack settings, Instagram: "Send posts through" Meta app or Buffer, a Buffer API key (checked when saved, never shown again; the plugin finds the Instagram channel itself) and the date the key runs out, warned about 30 days before on the tab, the Overview and the Tuesday email. Through Buffer the same posts, captions, schedule, Auto publish, Try again and share buttons go out as a Buffer post published now; the record keeps Buffer's post id, so a retry asks Buffer before posting again. A carousel Buffer won't take goes out as its first slide alone. Threads, Bluesky and X are unchanged.
 
 = 2.69.0 =
 * Share game: a finished game's page gets a Share game item in the toolbar for admins, with three graphics in the week's look: the final with the winner's chance to win and the deciding play marked, the play that decided it drawn on the field, and the game's passing, rushing and receiving leaders. Each has its text and posts once to each network.

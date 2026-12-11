@@ -863,6 +863,9 @@ jobs:
           DBD_HARNESS_HTML=emails php tools/view_harness.php data packmail
           # Instagram posts itself (2.34.0, SCOPE §76): slots, captions, booking, a fake API, no double posts, retries, the token, JPEG squares
           php tools/view_harness.php data igpost
+          # Instagram through Buffer (2.70.0, SCOPE §112): connecting, the route, a fake Buffer (uploads, posts, carousels, a Reel, a lost answer
+          # never posted twice, uploads still processing), share buttons, the key's date and reminder
+          php tools/view_harness.php data buffer
           # Auto publish (2.38.0, SCOPE §81): the Bluesky text and link facet, connecting, a fake Bluesky (once only, a lost reply, an expired session,
           # a card too big), the button's networks and states, an Instagram day taken over and dropped, pass rushers and a keys side on Instagram
           php tools/view_harness.php data autopub
