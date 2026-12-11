@@ -76,7 +76,7 @@ function wp_schedule_single_event( ...$a ) { if ( isset( $GLOBALS['hsched'] ) ) 
 
 /* ---- the plugin, minus the bootstrap and admin. The SEO class extends a WordPress sitemap base class; an empty stand-in lets it load. */
 if ( ! class_exists( 'WP_Sitemaps_Provider' ) ) { class WP_Sitemaps_Provider { public $name = ''; public $object_type = ''; } }
-foreach ( array( 'class-dbd-data', 'class-dbd-marks', 'class-dbd-grades', 'class-dbd-metrics', 'class-dbd-takeaways', 'class-dbd-lineup', 'class-dbd-fantasy', 'class-dbd-myteam', 'class-dbd-leaders', 'class-dbd-kicker', 'class-dbd-defense', 'class-dbd-scatter', 'class-dbd-rush', 'class-dbd-week', 'class-dbd-fanweek', 'class-dbd-playoffs', 'class-dbd-po-posts', 'class-dbd-throws', 'class-dbd-hub', 'class-dbd-hawk', 'class-dbd-compare', 'class-dbd-season', 'class-dbd-boards', 'class-dbd-sync', 'class-dbd-tall', 'class-dbd-card', 'class-dbd-urls', 'class-dbd-router', 'class-dbd-seo', 'class-dbd-blocks', 'class-dbd-nav', 'class-dbd-post', 'class-dbd-news', 'class-dbd-email', 'class-dbd-videos', 'class-dbd-growth', 'class-dbd-signup', 'class-dbd-pack', 'class-dbd-pack-mail', 'class-dbd-instagram', 'class-dbd-bluesky', 'class-dbd-x', 'class-dbd-threads', 'class-dbd-autopub', 'class-dbd-share', 'class-dbd-build', 'class-dbd-power', 'class-dbd-recap', 'class-dbd-recap-yt', 'class-dbd-board-mail' ) as $c ) { $f = DBD_PATH . 'includes/' . $c . '.php'; if ( is_readable( $f ) ) { require $f; } }
+foreach ( array( 'class-dbd-data', 'class-dbd-marks', 'class-dbd-grades', 'class-dbd-metrics', 'class-dbd-takeaways', 'class-dbd-lineup', 'class-dbd-fantasy', 'class-dbd-myteam', 'class-dbd-leaders', 'class-dbd-kicker', 'class-dbd-defense', 'class-dbd-scatter', 'class-dbd-rush', 'class-dbd-week', 'class-dbd-fanweek', 'class-dbd-playoffs', 'class-dbd-po-posts', 'class-dbd-throws', 'class-dbd-hub', 'class-dbd-hawk', 'class-dbd-compare', 'class-dbd-season', 'class-dbd-boards', 'class-dbd-sync', 'class-dbd-tall', 'class-dbd-card', 'class-dbd-urls', 'class-dbd-router', 'class-dbd-seo', 'class-dbd-blocks', 'class-dbd-nav', 'class-dbd-post', 'class-dbd-news', 'class-dbd-email', 'class-dbd-videos', 'class-dbd-growth', 'class-dbd-signup', 'class-dbd-pack', 'class-dbd-pack-mail', 'class-dbd-buffer', 'class-dbd-instagram', 'class-dbd-bluesky', 'class-dbd-x', 'class-dbd-threads', 'class-dbd-autopub', 'class-dbd-share', 'class-dbd-build', 'class-dbd-power', 'class-dbd-recap', 'class-dbd-recap-yt', 'class-dbd-board-mail' ) as $c ) { $f = DBD_PATH . 'includes/' . $c . '.php'; if ( is_readable( $f ) ) { require $f; } }
 
 if ( class_exists( 'DBD_Build' ) ) { DBD_Build::$http = function () { return null; }; }  /* no GitHub in the harness unless a mode stands one in (SCOPE §104) */
 if ( getenv( 'DBD_HARNESS_SIGN' ) ) { $GLOBALS['dbd_opt'] = array( 'dbd_email' => array( 'on' => true, 'key' => 'harness', 'list' => 4, 'tpl' => 5 ) ); }  /* the email set up, so pages draw the signup strip (SCOPE §66) */
@@ -481,7 +481,7 @@ if ( $view === 'igpost' ) {
 		DBD_Instagram::disconnect(); $ck( 'disconnect forgets it', DBD_Instagram::token() === null && DBD_Instagram::warning() === '' );
 		/* Unified login (2.34.1, SCOPE §77): an EAA… token goes to graph.facebook.com with the account ID, never runs out, and is checked weekly */
 		$ck( 'the token kinds', DBD_Instagram::kind( 'EAAxyz' ) === 'fb' && DBD_Instagram::kind( 'IGAAxyz' ) === 'ig' && DBD_Instagram::kind( 'tok' ) === 'ig' );
-		$ck( 'the account ID keeps digits only', DBD_Instagram::sanitize( array( 'on' => '1', 'account' => ' 1784-1433 054101334 ' ) ) === array( 'on' => true, 'account' => '17841433054101334' ) );
+		$ck( 'the account ID keeps digits only', DBD_Instagram::sanitize( array( 'on' => '1', 'account' => ' 1784-1433 054101334 ' ) ) === array( 'on' => true, 'account' => '17841433054101334', 'via' => 'meta' ) );
 		$ck( 'an EAA token without an account ID isn’t kept', strpos( DBD_Instagram::connect( 'EAAgood' ), 'That token needs the Instagram account ID' ) === 0 && DBD_Instagram::token() === null );
 		$GLOBALS['hcalls'] = array(); $GLOBALS['dbd_opt']['dbd_ig_set'] = array( 'on' => true, 'account' => '178' );
 		$ck( 'an EAA token that Instagram turns down isn’t kept', strpos( DBD_Instagram::connect( 'EAAbad' ), 'That token didn’t work with account 178. Instagram answered 400' ) === 0 && DBD_Instagram::token() === null );
@@ -513,6 +513,200 @@ if ( $view === 'igpost' ) {
 			$ck( 'the JPEG square is 1080x1080', $sz && $sz[0] === 1080 && $sz[1] === 1080 && $sz['mime'] === 'image/jpeg' ); }
 	} catch ( Throwable $e ) { fwrite( STDERR, 'FATAL in igpost: ' . $e->getMessage() . ' at ' . basename( $e->getFile() ) . ':' . $e->getLine() . "\n" ); exit( 1 ); }
 	echo "igpost week $n: $bad problems, $warnings warnings\n"; exit( $bad || $warnings ? 1 : 0 );
+}
+/* ---- Instagram through Buffer (2.70.0, SCOPE §112): connecting (a bad key, no Instagram channel, a personal profile, the right channel picked),
+   the route switch, a daily post, the carousel (and the first slide alone when Buffer won't take one), the video as a Reel, a lost answer never
+   posted twice, uploads still processing or failed, a share button's post, the key's date and its reminder, the week list's wording */
+if ( $view === 'buffer' ) {
+	$now0 = time();
+	$GLOBALS['dbd_opt'] = array( 'dbd_email' => array( 'on' => true, 'key' => 'k', 'list' => 3, 'tpl' => 5, 'test' => 'gene@example.test' ), 'dbd_pack_ig' => 'down_by_down',
+		'dbd_ig_token' => array( 'token' => 'EAAdead', 'user_id' => '178', 'username' => 'down_by_down', 'expires' => 0, 'checked' => $now0, 'err' => 'Error validating application. Application has been deleted.' ) );
+	$GLOBALS['hcalls'] = array(); $GLOBALS['hmail'] = array();
+	$GLOBALS['bf'] = array( 'channels' => array( array( 'id' => 'chB', 'service' => 'bluesky', 'type' => 'profile', 'name' => 'downbydown', 'isDisconnected' => false ), array( 'id' => 'chI', 'service' => 'instagram', 'type' => 'business', 'name' => 'down_by_down', 'isDisconnected' => false ) ),
+		'up' => 'ready', 'assets' => array(), 'create' => 'ok', 'poststatus' => 'sent', 'posts' => array(), 'n' => 0, 'u' => 0, 'readfail' => false );
+	foreach ( array(
+		'is_email' => function ( $e ) { return (bool) filter_var( $e, FILTER_VALIDATE_EMAIL ); },
+		'admin_url' => function ( $p = '' ) { return 'https://example.test/wp-admin/' . $p; },
+		'add_option' => function ( $k, $v = '' ) { if ( isset( $GLOBALS['dbd_opt'][ $k ] ) ) { return false; } $GLOBALS['dbd_opt'][ $k ] = $v; return true; },
+		'delete_option' => function ( $k ) { unset( $GLOBALS['dbd_opt'][ $k ] ); return true; },
+		'wp_mail' => function ( $to, $sub ) { $GLOBALS['hmail'][] = $sub; return true; },
+		'wp_clear_scheduled_hook' => function () { return 0; },
+		'wp_remote_request' => function ( $url, $a ) {
+			$host = (string) parse_url( $url, PHP_URL_HOST ); $b = json_decode( (string) ( $a['body'] ?? '' ), true ) ?: array(); $key = substr( (string) ( $a['headers']['Authorization'] ?? '' ), 7 );
+			$ok = function ( $j, $c = 200 ) { return array( 'response' => array( 'code' => $c ), 'body' => json_encode( $j ) ); }; $B = &$GLOBALS['bf'];
+			if ( $host === 'uploads.buffer.com' ) {
+				$GLOBALS['hcalls'][] = array( 'upload', $b, $a['headers'] ); $B['u']++;
+				if ( $B['up'] === 'fail' ) { return $ok( array( 'message' => 'could not fetch the file' ), 400 ); }
+				if ( $B['up'] === 'unauth' ) { return $ok( array( 'message' => 'Unauthorized' ), 401 ); }
+				return $B['up'] === 'processing' ? $ok( array( 'id' => 'a' . $B['u'], 'status' => 'processing' ), 202 ) : $ok( array( 'id' => 'a' . $B['u'], 'type' => 'image', 'status' => 'ready' ) );
+			}
+			if ( $host !== 'api.buffer.com' ) { return $ok( array( 'error' => array( 'message' => 'Error validating application. Application has been deleted.' ) ), 400 ); }  /* Meta, gone */
+			$q = (string) ( $b['query'] ?? '' ); $v = (array) ( $b['variables'] ?? array() );
+			$kind = strpos( $q, 'createPost' ) !== false ? 'create' : ( strpos( $q, 'post(input' ) !== false ? 'read' : ( strpos( $q, 'assets(' ) !== false ? 'assets' : ( strpos( $q, 'channels(' ) !== false ? 'channels' : ( strpos( $q, 'account {' ) !== false ? 'account' : 'other' ) ) ) );
+			$GLOBALS['hcalls'][] = array( $kind, $v, $a['headers'] );
+			if ( $key === 'bad' ) { return $ok( array( 'data' => null, 'errors' => array( array( 'message' => 'Invalid token', 'extensions' => array( 'code' => 'UNAUTHORIZED' ) ) ) ) ); }
+			if ( $kind === 'account' ) { return $ok( array( 'data' => array( 'account' => array( 'organizations' => array( array( 'id' => 'org1', 'name' => 'Down by Down' ) ) ) ) ) ); }
+			if ( $kind === 'channels' ) { return $ok( array( 'data' => array( 'channels' => $v['o'] === 'org1' ? $B['channels'] : array() ) ) ); }
+			if ( $kind === 'assets' ) { return $ok( array( 'data' => array( 'assets' => array( 'edges' => array_values( array_map( function ( $id ) use ( $B ) { return array( 'node' => array( 'id' => $id, 'status' => $B['assets'][ $id ] ?? 'ready' ) ); }, array_filter( (array) $v['ids'], function ( $id ) { return $id !== 'gone'; } ) ) ) ) ) ) ); }
+			if ( $kind === 'create' ) {
+				$in = $v['input'];
+				if ( $B['create'] === 'no' || ( $B['create'] === 'carouselno' && $in['metadata']['instagram']['type'] === 'carousel' ) ) { return $ok( array( 'data' => array( 'createPost' => array( '__typename' => 'InvalidInputError', 'message' => 'Carousels are not supported' ) ) ) ); }
+				$B['n']++; $id = 'p' . $B['n']; $B['posts'][ $id ] = $B['poststatus'];
+				if ( $B['create'] === 'lost' ) { return array( 'response' => array( 'code' => 502 ), 'body' => '<html>Bad gateway</html>' ); }  /* made, but the answer never came */
+				if ( $B['create'] === 'unexpected' ) { return $ok( array( 'data' => null, 'errors' => array( array( 'message' => 'Something went wrong', 'extensions' => array( 'code' => 'UNEXPECTED' ) ) ) ) ); }
+				return $ok( array( 'data' => array( 'createPost' => array( '__typename' => 'PostActionSuccess', 'post' => array( 'id' => $id, 'status' => $B['poststatus'], 'externalLink' => $B['poststatus'] === 'sent' ? 'https://www.instagram.com/p/B' . $B['n'] . '/' : null, 'error' => $B['poststatus'] === 'error' ? array( 'message' => 'Aspect ratio' ) : null ) ) ) ) );
+			}
+			if ( $kind === 'read' ) {
+				if ( $B['readfail'] ) { return $ok( array( 'data' => null, 'errors' => array( array( 'message' => 'Something went wrong', 'extensions' => array( 'code' => 'UNEXPECTED' ) ) ) ) ); }
+				$id = (string) $v['id']; $s = $B['posts'][ $id ] ?? null; if ( $s === null ) { return $ok( array( 'data' => array( 'post' => null ) ) ); }
+				return $ok( array( 'data' => array( 'post' => array( 'id' => $id, 'status' => $s, 'externalLink' => $s === 'sent' ? 'https://www.instagram.com/p/B' . substr( $id, 1 ) . '/' : null, 'error' => null ) ) ) );
+			}
+			return $ok( array( 'data' => null, 'errors' => array( array( 'message' => 'unknown' ) ) ) );
+		},
+	) as $fn => $body ) { if ( ! function_exists( $fn ) ) { $GLOBALS['hfn'][ $fn ] = $body; eval( 'function ' . $fn . '( ...$a ) { return $GLOBALS["hfn"]["' . $fn . '"]( ...$a ); }' ); } }
+	DBD_Instagram::$wait = function () {};
+	$bad = 0; $ck = function ( $what, $ok, $got = '' ) use ( &$bad ) { echo '  ' . ( $ok ? 'ok' : 'WRONG' ) . ": $what" . ( $ok ? '' : " (got: $got)" ) . "\n"; $bad += ! $ok; };
+	$of = function ( $k ) { return array_values( array_filter( $GLOBALS['hcalls'], function ( $c ) use ( $k ) { return $c[0] === $k; } ) ); };
+	try {
+		$n = DBD_Pack::newest(); $season = (int) DBD_Data::season(); $plan = DBD_Instagram::plan( $n );
+		$day = ''; foreach ( array_keys( $plan ) as $sl ) { if ( ! in_array( $sl, array( 'carousel', 'video', 'power' ), true ) ) { $day = $sl; break; } }
+		$job = function ( $sl, $f = array() ) use ( $season, $n ) { $k = DBD_Instagram::key( $season, $n, $sl ); $GLOBALS['dbd_opt'][ 'dbd_ig_job_' . $k ] = $f + array( 'state' => 'booked', 'at' => time(), 'slot_at' => time(), 'tries' => 0 ); return $k; };
+		$J = function ( $k ) { return DBD_Instagram::job( $k ) ?: array(); };
+		/* the route: Meta until Buffer is connected */
+		$ck( 'the route starts on the Meta app', DBD_Instagram::settings()['via'] === 'meta' && ! DBD_Instagram::buffer() );
+		$e = DBD_Instagram::save( array( 'dbd_ig_set' => array( 'on' => '1', 'via' => 'buffer' ) ) );
+		$ck( 'choosing Buffer before it’s connected stays on Meta and says so', DBD_Instagram::settings()['via'] === 'meta' && strpos( $e, 'Instagram stays on the Meta app until Buffer is connected.' ) !== false, $e );
+		$e = DBD_Instagram::save( array( 'dbd_ig_set' => array( 'on' => '1', 'via' => 'buffer', 'account' => '999' ) ) );
+		$ck( '…and stays on Meta when the same save’s Meta check fails and puts the account back', DBD_Instagram::settings()['via'] === 'meta' && DBD_Instagram::settings()['account'] === '' && strpos( $e, 'The account ID was put back' ) !== false, json_encode( array( DBD_Instagram::settings(), $e ) ) );
+		/* connecting */
+		$ck( 'a key Buffer refuses isn’t kept', strpos( DBD_Buffer::connect( 'bad' ), 'That Buffer key didn’t work. Buffer answered: Invalid token' ) === 0 && DBD_Buffer::conn() === null );
+		$chs = $GLOBALS['bf']['channels']; $GLOBALS['bf']['channels'] = array( $chs[0] );
+		$ck( 'no Instagram channel in Buffer: refused, with what to do', strpos( DBD_Buffer::connect( 'good' ), 'Buffer has no Instagram channel on that account. Connect @down_by_down in Buffer first' ) === 0 && DBD_Buffer::conn() === null );
+		$GLOBALS['bf']['channels'] = array( array( 'id' => 'chP', 'service' => 'instagram', 'type' => 'profile', 'name' => 'down_by_down', 'isDisconnected' => false ) );
+		$ck( 'a personal Instagram profile is refused', strpos( DBD_Buffer::connect( 'good' ), 'Buffer has @down_by_down as a personal Instagram account' ) === 0 && DBD_Buffer::conn() === null );
+		$GLOBALS['bf']['channels'] = array_merge( array( array( 'id' => 'chO', 'service' => 'instagram', 'type' => 'business', 'name' => 'unmatchedstyle', 'isDisconnected' => false ) ), $chs );
+		$GLOBALS['hcalls'] = array(); $e = DBD_Instagram::save( array( 'dbd_ig_set' => array( 'on' => '1', 'via' => 'buffer' ), 'dbd_buf_key_new' => ' good ' ) ); $c = DBD_Buffer::conn();
+		$ck( 'a good key pasted with Buffer chosen connects and switches in one save', $e === '' && DBD_Instagram::settings()['via'] === 'buffer' && DBD_Instagram::buffer() && $c['key'] === 'good' && $c['org'] === 'org1', $e . json_encode( $c ) );
+		$ck( 'it picks the Instagram channel named like our account, not the first', $c['channel'] === 'chI' && $c['name'] === 'down_by_down' && $c['type'] === 'business', json_encode( $c ) );
+		$ck( 'the key is sent as a Bearer header', ( $GLOBALS['hcalls'][0][2]['Authorization'] ?? '' ) === 'Bearer good' );
+		$ck( 'the key runs out a year from today', abs( $c['expires'] - ( time() + 365 * 86400 ) ) < 5 && DBD_Buffer::reminder() === '' && DBD_Instagram::warning() === '', DBD_Buffer::reminder() );
+		$ck( 'through Buffer, Instagram counts as connected though the Meta app is gone', DBD_Instagram::connected() && DBD_Instagram::can_post() === DBD_Card::jpg_ok() );
+		/* a daily post */
+		if ( $day !== '' ) {
+			$k = $job( $day ); $GLOBALS['hcalls'] = array(); DBD_Instagram::send( $k ); $j = $J( $k ); $up = $of( 'upload' ); $cr = $of( 'create' );
+			$ck( 'a daily post: its graphic uploaded by its public address', count( $up ) === 1 && strpos( (string) $up[0][1]['url'], 'https://example.test/' ) === 0 && $up[0][1]['metadata']['organizationId'] === 'org1' && ( $up[0][2]['Prefer'] ?? '' ) === 'wait=30', json_encode( $up ) );
+			$in = $cr[0][1]['input'] ?? array();
+			$ck( 'then one post to the Instagram channel, published now, with the caption', count( $cr ) === 1 && $in['channelId'] === 'chI' && $in['mode'] === 'shareNow' && $in['schedulingType'] === 'automatic' && $in['metadata']['instagram'] === array( 'type' => 'post', 'shouldShareToFeed' => true )
+				&& $in['assets'] === array( array( 'image' => array( 'id' => 'a1' ) ) ) && $in['text'] === DBD_Buffer::fit( DBD_Instagram::caption( $n, $day, $plan[ $day ] ) ), json_encode( $in ) );
+			$ck( 'marked posted through Buffer with the Instagram link; Meta never called', ( $j['state'] ?? '' ) === 'sent' && $j['link'] === 'https://www.instagram.com/p/B1/' && $j['via'] === 'buffer' && $j['bpost'] === 'p1' && ! $of( 'other' ) && count( $GLOBALS['hcalls'] ) === 2, json_encode( array( $j, $GLOBALS['hcalls'] ) ) );
+			$rows = DBD_Instagram::week_rows( $n ); $ck( 'the week list says posted through Buffer', strpos( $rows[ $day ][1], ': posted through Buffer ' ) !== false && $rows[ $day ][2] === 'https://www.instagram.com/p/B1/', json_encode( $rows[ $day ] ) );
+			$GLOBALS['hcalls'] = array(); DBD_Instagram::send( $k, true ); $ck( 'a posted record never posts again', ! $GLOBALS['hcalls'] );
+			/* still sending: kept, asked about later, never made twice */
+			$GLOBALS['bf']['poststatus'] = 'sending'; $k = $job( $day ); $GLOBALS['hcalls'] = array(); DBD_Instagram::send( $k ); $j = $J( $k );
+			$ck( 'a post Buffer is still sending: retried, its Buffer post kept', strpos( (string) $j['state'], 'retrying: Buffer is still posting it' ) === 0 && $j['bpost'] === 'p2' && count( $of( 'create' ) ) === 1, json_encode( $j ) );
+			$GLOBALS['bf']['posts']['p2'] = 'sent'; $GLOBALS['hcalls'] = array(); DBD_Instagram::send( $k ); $j = $J( $k );
+			$ck( 'the retry asks Buffer first and takes the link, with no new upload or post', $j['state'] === 'sent' && $j['link'] === 'https://www.instagram.com/p/B2/' && ! $of( 'create' ) && ! $of( 'upload' ), json_encode( array( $j, $GLOBALS['hcalls'] ) ) );
+			$GLOBALS['bf']['poststatus'] = 'sent';
+			/* a lost answer */
+			$k = $job( $day, array( 'state' => 'retrying: x', 'tries' => 1, 'bpost' => 'p2x', 'bassets' => array( 'a9' ) ) ); $GLOBALS['bf']['readfail'] = true; $GLOBALS['hcalls'] = array(); DBD_Instagram::send( $k ); $j = $J( $k );
+			$ck( 'when Buffer won’t say how the last try went, nothing new is posted', strpos( $j['state'], 'retrying: Buffer didn’t say whether the last try went out' ) === 0 && ! $of( 'create' ) && $j['bpost'] === 'p2x', json_encode( $j ) );
+			$GLOBALS['bf']['readfail'] = false; $GLOBALS['bf']['posts']['p2x'] = 'error'; $GLOBALS['hcalls'] = array(); DBD_Instagram::send( $k ); $j = $J( $k );
+			$ck( 'a post Buffer says failed is made again from a fresh upload', $j['state'] === 'sent' && count( $of( 'create' ) ) === 1 && count( $of( 'upload' ) ) === 1 && $j['bpost'] !== 'p2x', json_encode( $j ) );
+			/* uploads */
+			$GLOBALS['bf']['up'] = 'processing'; $k = $job( $day ); $GLOBALS['hcalls'] = array(); $u0 = $GLOBALS['bf']['u'];
+			$GLOBALS['bf']['assets'][ 'a' . ( $u0 + 1 ) ] = 'processing'; DBD_Instagram::send( $k ); $j = $J( $k );
+			$ck( 'an upload still processing: retried later, kept, no post yet', strpos( $j['state'], 'retrying: Buffer is still processing the image (IN_PROGRESS)' ) === 0 && $j['bassets'] === array( 'a' . ( $u0 + 1 ) ) && ! $of( 'create' ) && count( $of( 'assets' ) ) >= 2, json_encode( $j ) );
+			$GLOBALS['bf']['assets'][ 'a' . ( $u0 + 1 ) ] = 'ready'; $GLOBALS['hcalls'] = array(); DBD_Instagram::send( $k ); $j = $J( $k );
+			$ck( 'once it’s ready, the kept upload is posted, not sent again', $j['state'] === 'sent' && ! $of( 'upload' ) && ( $of( 'create' )[0][1]['input']['assets'][0]['image']['id'] ?? '' ) === 'a' . ( $u0 + 1 ), json_encode( $j ) );
+			$GLOBALS['bf']['up'] = 'ready'; $k = $job( $day, array( 'state' => 'retrying: x', 'bassets' => array( 'gone' ) ) ); $GLOBALS['hcalls'] = array(); DBD_Instagram::send( $k ); $j = $J( $k );
+			$ck( 'an upload Buffer lost is dropped and sent again next time', strpos( $j['state'], 'retrying: Buffer couldn’t take the image' ) === 0 && $j['bassets'] === array() && ! $of( 'create' ), json_encode( $j ) );
+			$GLOBALS['bf']['up'] = 'fail'; $k = $job( $day ); DBD_Instagram::send( $k ); $j = $J( $k );
+			$ck( 'an image Buffer can’t fetch says so', strpos( $j['state'], 'retrying: Buffer couldn’t fetch ' ) === 0 && strpos( $j['state'], 'could not fetch the file' ) !== false, $j['state'] );
+			$GLOBALS['bf']['up'] = 'ready';
+			$GLOBALS['bf']['create'] = 'no'; $k = $job( $day ); DBD_Instagram::send( $k ); $j = $J( $k );
+			$ck( 'a post Buffer refuses names Buffer’s reason', strpos( $j['state'], 'retrying: Buffer answered: Carousels are not supported' ) === 0 && empty( $j['bpost'] ), $j['state'] ); $GLOBALS['bf']['create'] = 'ok';
+			$GLOBALS['bf']['poststatus'] = 'error'; $k = $job( $day ); DBD_Instagram::send( $k ); $j = $J( $k );
+			$GLOBALS['bf']['poststatus'] = 'sent';
+			foreach ( array( 'lost' => 'no answer', 'unexpected' => 'Buffer’s UNEXPECTED' ) as $mode => $how ) {
+				$GLOBALS['bf']['create'] = $mode; $k = $job( $day ); $GLOBALS['hcalls'] = array(); DBD_Instagram::send( $k ); $j = $J( $k );
+				$ck( "a post whose answer is lost ($how) is held, not made again", strpos( (string) $j['state'], 'retrying: Buffer may have taken the last try without answering' ) === 0 && ! empty( $j['bunsure'] ) && empty( $j['bpost'] ) && count( $of( 'create' ) ) === 1, json_encode( $j ) );
+				$GLOBALS['bf']['create'] = 'ok'; $GLOBALS['hcalls'] = array(); DBD_Instagram::send( $k ); $j = $J( $k );
+				$ck( '…and the retries make no second post', strpos( (string) $j['state'], 'retrying: Buffer may have taken' ) === 0 && ! $of( 'create' ) && ! $of( 'upload' ), json_encode( $j ) );
+			}
+			$src = (string) file_get_contents( __DIR__ . '/../plugin/down-by-down/includes/class-dbd-instagram.php' );
+			$ck( 'Try again clears the hold', (bool) preg_match( "/function again_action.*?'force' => true, 'bunsure' => 0 \\)/s", $src ) );
+			$GLOBALS['dbd_opt'][ 'dbd_ig_job_' . $k ] = array_merge( $J( $k ), array( 'state' => 'retrying: again', 'tries' => 0, 'force' => true, 'bunsure' => 0 ) );  /* what Try again writes */
+			$GLOBALS['hcalls'] = array(); DBD_Instagram::send( $k ); $j = $J( $k );
+			$ck( '…after which it posts once', $j['state'] === 'sent' && count( $of( 'create' ) ) === 1 && empty( $j['bunsure'] ), json_encode( $j ) );
+			$GLOBALS['bf']['poststatus'] = 'sending'; $k = $job( $day ); DBD_Instagram::send( $k ); $bp = (string) ( $J( $k )['bpost'] ?? '' );
+			$GLOBALS['dbd_opt']['dbd_ig_set']['via'] = 'meta'; $GLOBALS['bf']['posts'][ $bp ] = 'sent'; $GLOBALS['hcalls'] = array(); DBD_Instagram::send( $k ); $j = $J( $k );
+			$ck( 'switched back to Meta with a Buffer post still sending, the retry finishes it through Buffer', $bp !== '' && $j['state'] === 'sent' && strpos( (string) $j['link'], 'https://www.instagram.com/p/B' ) === 0 && ! $of( 'create' ) && count( $of( 'read' ) ) >= 1, json_encode( $j ) );
+			$GLOBALS['dbd_opt']['dbd_ig_set']['via'] = 'buffer'; $k = $job( $day ); DBD_Instagram::send( $k ); $bp = (string) ( $J( $k )['bpost'] ?? '' );
+			$GLOBALS['dbd_opt']['dbd_ig_set']['via'] = 'meta'; $GLOBALS['bf']['posts'][ $bp ] = 'error'; $GLOBALS['hcalls'] = array(); DBD_Instagram::send( $k ); $j = $J( $k );
+			$ck( '…and one Buffer says failed goes to the Meta app next, not to a new Buffer post', strpos( (string) $j['state'], 'retrying: Buffer couldn’t post it; the next try goes through the Meta app' ) === 0 && empty( $j['bpost'] ) && ! $of( 'create' ), json_encode( $j ) );
+			$GLOBALS['dbd_opt']['dbd_ig_set']['via'] = 'buffer'; $GLOBALS['bf']['poststatus'] = 'sent';
+			$GLOBALS['bf']['up'] = 'unauth'; $k = $job( $day ); DBD_Instagram::send( $k ); $j = $J( $k );
+			$ck( 'an upload refused for the key is noted and warned about', strpos( (string) $j['state'], 'retrying: Buffer answered 401' ) === 0 && strpos( DBD_Buffer::reminder(), 'Buffer stopped taking the key (Buffer answered 401' ) === 0, json_encode( array( $j, DBD_Buffer::reminder() ) ) );
+			$GLOBALS['bf']['up'] = 'ready'; DBD_Buffer::read( 'p1' );
+			$GLOBALS['bf']['poststatus'] = 'error'; $k = $job( $day ); DBD_Instagram::send( $k ); $j = $J( $k );
+			$ck( 'a post that fails at Buffer right away gives its reason, and the next try starts fresh', strpos( $j['state'], 'retrying: Buffer couldn’t post it: Aspect ratio' ) === 0 && empty( $j['bpost'] ) && $j['bassets'] === array(), json_encode( $j ) ); $GLOBALS['bf']['poststatus'] = 'sent';
+		}
+		/* the carousel */
+		if ( count( $plan['carousel'] ?? array() ) > 1 ) {
+			$k = $job( 'carousel' ); $GLOBALS['hcalls'] = array(); DBD_Instagram::send( $k ); $j = $J( $k ); $in = $of( 'create' )[0][1]['input'] ?? array();
+			$ck( 'the carousel: every slide uploaded, one carousel post in order, its caption', $j['state'] === 'sent' && count( $of( 'upload' ) ) === count( $plan['carousel'] ) && count( $in['assets'] ) === count( $plan['carousel'] ) && $in['metadata']['instagram']['type'] === 'carousel'
+				&& $in['text'] === DBD_Buffer::fit( DBD_Instagram::carousel_caption( $n, $plan['carousel'] ) ) && strpos( (string) $of( 'upload' )[0][1]['url'], '-week-' . $n . '-' ) !== false, json_encode( $in ) );
+			$GLOBALS['bf']['create'] = 'carouselno'; $k = $job( 'carousel' ); $GLOBALS['hcalls'] = array(); DBD_Instagram::send( $k ); $j = $J( $k ); $cr = $of( 'create' );
+			$ck( 'a carousel Buffer won’t take goes out as its first slide alone, and the record says so', $j['state'] === 'sent' && count( $cr ) === 2 && $cr[1][1]['input']['metadata']['instagram']['type'] === 'post' && count( $cr[1][1]['input']['assets'] ) === 1 && strpos( (string) $j['single'], 'Buffer didn’t take the carousel' ) === 0
+				&& strpos( DBD_Instagram::week_rows( $n )['carousel'][1], 'first slide went alone' ) !== false, json_encode( $j ) );
+			$GLOBALS['bf']['create'] = 'lost'; $k = $job( 'carousel' ); $GLOBALS['hcalls'] = array(); DBD_Instagram::send( $k ); $j = $J( $k );
+			$ck( 'a carousel whose answer is lost is held, with no first slide sent after it', count( $of( 'create' ) ) === 1 && strpos( (string) $j['state'], 'retrying: Buffer may have taken' ) === 0 && empty( $j['single'] ), json_encode( $j ) );
+			$GLOBALS['bf']['create'] = 'ok';
+		}
+		/* the week in 90 seconds as a Reel */
+		if ( isset( $plan['video'] ) && ! empty( $plan['video'][0]['video'] ) ) {
+			$k = $job( 'video' ); $GLOBALS['hcalls'] = array(); DBD_Instagram::send( $k ); $in = $of( 'create' )[0][1]['input'] ?? array();
+			$ck( 'the video goes as a Reel shared to the feed', $J( $k )['state'] === 'sent' && $of( 'upload' )[0][1]['url'] === $plan['video'][0]['video'] && isset( $in['assets'][0]['video'] ) && $in['metadata']['instagram'] === array( 'type' => 'reel', 'shouldShareToFeed' => true ), json_encode( $in ) );
+		} else { echo "  (no video this week; the Reel isn't checked)\n"; }
+		/* a share button's post (SCOPE §103): one post per key, its link */
+		$GLOBALS['hcalls'] = array(); list( $l1, $e1 ) = DBD_Instagram::share( 'share-test-1', 'A caption', 'https://example.test/card.jpg' );
+		$ck( 'a share button posts through Buffer and returns the link', $e1 === '' && strpos( $l1, 'https://www.instagram.com/p/B' ) === 0 && ( $of( 'create' )[0][1]['input']['metadata']['instagram']['type'] ?? '' ) === 'post' && $of( 'upload' )[0][1]['url'] === 'https://example.test/card.jpg', $e1 . $l1 );
+		$GLOBALS['hcalls'] = array(); list( $l2 ) = DBD_Instagram::share( 'share-test-1', 'A caption', 'https://example.test/card.jpg' ); $ck( 'pressed again, the same link and no new post', $l2 === $l1 && ! $GLOBALS['hcalls'] );
+		$GLOBALS['bf']['poststatus'] = 'sending'; list( $l3, $e3 ) = DBD_Instagram::share( 'share-test-2', 'B', 'https://example.test/b.jpg' );
+		$ck( 'a share Buffer is still sending says to press again', $l3 === '' && strpos( $e3, 'Buffer is still posting it. Press Post again' ) === 0, $e3 );
+		$GLOBALS['bf']['posts'][ $J( 'share-test-2' )['bpost'] ] = 'sent'; $GLOBALS['hcalls'] = array(); list( $l4, $e4 ) = DBD_Instagram::share( 'share-test-2', 'B', 'https://example.test/b.jpg' );
+		$ck( 'pressed again, it finds the post and gives its link', $e4 === '' && $l4 !== '' && ! $of( 'create' ), $e4 ); $GLOBALS['bf']['poststatus'] = 'sent';
+		$GLOBALS['bf']['create'] = 'lost'; list( $l5, $e5 ) = DBD_Instagram::share( 'share-test-3', 'C', 'https://example.test/c.jpg' ); $GLOBALS['bf']['create'] = 'ok';
+		$ck( 'a share whose answer is lost says to look in Buffer before pressing again', $l5 === '' && $e5 === DBD_Instagram::UNSURE_SHARE, $e5 );
+		$GLOBALS['hcalls'] = array(); list( $l6, $e6 ) = DBD_Instagram::share( 'share-test-3', 'C', 'https://example.test/c.jpg' );
+		$ck( '…and pressed again after that, it posts once', $e6 === '' && $l6 !== '' && count( $of( 'create' ) ) === 1, $e6 );
+		/* the key's date */
+		$e = DBD_Instagram::save( array( 'dbd_ig_set' => array( 'on' => '1', 'via' => 'buffer' ), 'dbd_buf_expires' => wp_date( 'Y-m-d', time() + 10 * 86400, new DateTimeZone( 'America/New_York' ) ) ) );
+		$ck( 'the date can be changed in the box, and within 30 days it’s warned about', $e === '' && strpos( DBD_Buffer::reminder(), 'The Buffer key runs out on ' ) === 0 && DBD_Instagram::warning() === DBD_Buffer::reminder() && DBD_Buffer::expires_day() === wp_date( 'Y-m-d', time() + 10 * 86400, new DateTimeZone( 'America/New_York' ) ), DBD_Buffer::reminder() );
+		$ck( 'the Tuesday email carries the reminder', strpos( (string) ( DBD_Pack_Mail::build( $n )['html'] ?? '' ), 'The Buffer key runs out on ' ) !== false );
+		$GLOBALS['dbd_opt']['dbd_buf_conn']['expires'] = time() - 60; $ck( 'a key past its date says it ran out', strpos( DBD_Buffer::reminder(), 'The Buffer key ran out on ' ) === 0 );
+		$GLOBALS['dbd_opt']['dbd_buf_conn']['expires'] = time() + 200 * 86400; $ck( 'a key far from its date: no reminder, and none in the email', DBD_Buffer::reminder() === '' && strpos( (string) ( DBD_Pack_Mail::build( $n )['html'] ?? '' ), 'Buffer key' ) === false );
+		$ck( 'saving again with the same key keeps its date', DBD_Buffer::connect( 'good' ) === '' && DBD_Buffer::conn()['expires'] > time() + 199 * 86400 );
+		$d2 = wp_date( 'Y-m-d', time() + 100 * 86400, new DateTimeZone( 'America/New_York' ) );
+		$e = DBD_Instagram::save( array( 'dbd_ig_set' => array( 'on' => '1', 'via' => 'buffer' ), 'dbd_buf_key_new' => 'good2', 'dbd_buf_expires' => $d2 ) );
+		$ck( 'a new key with its date typed in the same save keeps that date', $e === '' && DBD_Buffer::conn()['key'] === 'good2' && DBD_Buffer::expires_day() === $d2, DBD_Buffer::expires_day() );
+		$e = DBD_Instagram::save( array( 'dbd_ig_set' => array( 'on' => '1', 'via' => 'buffer' ), 'dbd_buf_key_new' => 'good', 'dbd_buf_expires' => $d2 ) );
+		$ck( 'a new key with the box still showing the old date gets a year', $e === '' && DBD_Buffer::conn()['key'] === 'good' && abs( DBD_Buffer::conn()['expires'] - ( time() + 365 * 86400 ) ) < 5 );
+		/* a key Buffer stops taking */
+		$GLOBALS['dbd_opt']['dbd_buf_conn']['key'] = 'bad'; DBD_Buffer::read( 'p1' );
+		$ck( 'a refused key is noted and warned about', strpos( DBD_Buffer::reminder(), 'Buffer stopped taking the key (Buffer answered: Invalid token)' ) === 0 && strpos( (string) DBD_Instagram::line( $n )[1], 'Buffer stopped taking the key' ) !== false, DBD_Buffer::reminder() );
+		$GLOBALS['dbd_opt']['dbd_buf_conn']['key'] = 'good'; DBD_Buffer::read( 'p1' ); $ck( 'it clears once Buffer takes it again', DBD_Buffer::reminder() === '' );
+		/* the text limit */
+		$long = str_repeat( "Line of a caption with words.\n", 120 ); $f = DBD_Buffer::fit( $long );
+		$ck( 'a caption over Buffer’s limit is cut on a word with an ellipsis', mb_strlen( $f ) + substr_count( $f, "\n" ) <= 2196 && substr( $f, -3 ) === '…' && DBD_Buffer::fit( 'Short' ) === 'Short' );
+		/* back to Meta, and disconnecting */
+		DBD_Instagram::save( array( 'dbd_ig_set' => array( 'on' => '1', 'via' => 'meta' ) ) );
+		$ck( 'switched back to the Meta app, posts go to Meta again', ! DBD_Instagram::buffer() && DBD_Instagram::connected() === DBD_Instagram::meta_connected() && DBD_Buffer::conn() !== null );
+		DBD_Instagram::save( array( 'dbd_ig_set' => array( 'on' => '1', 'via' => 'buffer' ), 'dbd_buf_disconnect' => '1' ) );
+		$ck( 'Disconnect forgets the key and Instagram stays on Meta', DBD_Buffer::conn() === null && DBD_Instagram::settings()['via'] === 'meta' );
+		$ck( 'the Meta route’s settings still keep digits-only account IDs', DBD_Instagram::sanitize( array( 'on' => '1', 'account' => ' 1784-1 ' ) ) === array( 'on' => true, 'account' => '17841', 'via' => 'meta' ) );
+	} catch ( Throwable $e ) { fwrite( STDERR, 'FATAL in buffer: ' . $e->getMessage() . ' at ' . basename( $e->getFile() ) . ':' . $e->getLine() . "\n" ); exit( 1 ); }
+	echo "buffer week $n: $bad problems, $warnings warnings\n"; exit( $bad || $warnings ? 1 : 0 );
 }
 /* ---- the share pack email (2.28.0, SCOPE §69): booking, the email, one copy per person, a retry for only the one Brevo refused */
 /* ---- Auto publish (2.38.0, SCOPE §81): the Bluesky text, its link facet's byte offsets and the preview; connecting; posting through a fake
@@ -1576,7 +1770,7 @@ if ( $view === 'admin' ) {
 		'class="button sp-rd" aria-label="Post to r/downbydown"', 'https://www.reddit.com/r/downbydown/submit?url=', 'share%3Dpack-week-', '>r/downbydown</a>',
 		'class="button sp-x" aria-label="Post on X"', 'https://x.com/intent/post?text=', 'class="button sp-bs" aria-label="Post on Bluesky"', 'https://bsky.app/intent/compose?text=', 'class="button sp-th" aria-label="Post on Threads"', 'https://www.threads.com/intent/post?text=', '>Threads</a>',
 		'class="button sp-fb"', 'sharer.php?u=', '>Facebook</a>', 'class="button sp-cp sp-ig"', '>Instagram caption</button>', 'aria-label="Download the graphic">Graphic</a>',
-		'<form id="dbd-pack-settings"', 'Posting accounts', 'Posted by hand', 'The Tuesday email', 'class="sp-acct"', 'class="button sp-chg"', 'value="dbd_pack_settings"', 'name="dbd_pack_mail_set[on]"', 'name="dbd_pack_mail_set[to]"', 'Brevo isn’t set up',
+		'<form id="dbd-pack-settings"', 'Posting accounts', 'Send posts through', 'name="dbd_ig_set[via]" value="buffer"', 'name="dbd_ig_set[via]" value="meta" checked', 'name="dbd_buf_key_new"', 'In Buffer: Settings → API → New Key. Connect @', 'Posted by hand', 'The Tuesday email', 'class="sp-acct"', 'class="button sp-chg"', 'value="dbd_pack_settings"', 'name="dbd_pack_mail_set[on]"', 'name="dbd_pack_mail_set[to]"', 'Brevo isn’t set up',
 		'name="dbd_pack_sub"', 'name="dbd_pack_x"', 'name="dbd_pack_bsky"', 'name="dbd_pack_fb"', 'name="dbd_pack_ig"', 'Open the group', 'Save settings', 'name="dbd_ig_set[on]"', 'name="dbd_ig_set[account]"', 'name="dbd_ig_token_new"', 'Paste the token from your Meta app', 'Not connected' );  /* SCOPE §68, §71–74, §87 */
 	array_push( $want['sp'], 'class="sp-ap"', 'class="sp-apd"', '<summary class="button button-primary">Post now to ', 'value="dbd_auto_publish"', 'name="slot" value="swing"', 'to Bluesky now?</b>', 'class="button button-primary sp-apgo"', 'class="button sp-apx"', 'id="sp-swing"', 'id="sp-keys-', 'name="slot" value="keys-',
 		'name="dbd_bsky_pass_new"', 'Connected as @downbydown.bsky.social', 'name="dbd_bsky_disconnect"', 'name="dbd_ap_set[ig]"', 'name="dbd_ap_set[bs]"', 'Reddit and Facebook can’t post on their own.' );  /* Auto publish (SCOPE §81) */

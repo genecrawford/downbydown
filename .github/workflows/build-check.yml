@@ -430,7 +430,7 @@ jobs:
         run: |
           set -e
           export DBD_HARNESS_HTML=pages
-          for id in 00-0034857 00-0036322 00-0033293 00-0036259; do php tools/view_harness.php /tmp/out player $id; done
+          for id in 00-0034857 00-0036322 00-0033293 00-0036425; do php tools/view_harness.php /tmp/out player $id; done
           for gm in 2026_04_LA_PHI 2026_02_IND_KC 2026_05_NYG_WAS; do php tools/view_harness.php /tmp/out game $gm; grep -q 'class="dbd-panel dbd-wp"' "pages/game-$gm.html" || { echo "no win probability panel on $gm"; exit 1; }; done
           php tools/view_harness.php /tmp/out game 2026_02_IND_KC && grep -q 'class="dbd-panel dbd-box"' pages/game-2026_02_IND_KC.html || { echo "no box score on IND at KC"; exit 1; }
           php tools/view_harness.php /tmp/out game 2026_08_MIN_DET >/dev/null && grep -q 'counted from the play-by-play\|from nflverse.s weekly stats' pages/game-2026_08_MIN_DET.html || { echo "no box score source note on MIN at DET"; exit 1; }

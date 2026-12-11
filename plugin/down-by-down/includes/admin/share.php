@@ -482,15 +482,28 @@ function dbd_share_accounts( $n, $weeks ) {
 			$ic = empty( $it['err'] ) ? array( 'ok', 'Connected' ) : array( 'bad', 'Needs a new token' );
 			$note = '<p class="description">' . ( empty( $it['err'] ) ? '<span class="dbd-dot ok"></span>Connected as ' . $who . '. This token doesn’t run out; it’s checked every week.' : '<span class="dbd-dot bad"></span>Connected as ' . $who . ', but Instagram stopped taking the token: ' . esc_html( $it['err'] ) . ' Paste a new one.' ) . '</p>';
 		} else {
-			$ic = DBD_Instagram::connected() ? ( empty( $it['err'] ) ? array( 'ok', 'Connected' ) : array( 'warn', 'Renewal failed' ) ) : array( 'bad', 'Token ran out' );
-			$note = '<p class="description">' . ( DBD_Instagram::connected() ? '<span class="dbd-dot ok"></span>Connected as ' . $who . '. Good until ' . esc_html( wp_date( 'M j, Y', (int) $it['expires'] ) ) . '; renewed every week.' : '<span class="dbd-dot bad"></span>The token ran out on ' . esc_html( wp_date( 'M j', (int) $it['expires'] ) ) . '. Paste a new one.' )
+			$ic = DBD_Instagram::meta_connected() ? ( empty( $it['err'] ) ? array( 'ok', 'Connected' ) : array( 'warn', 'Renewal failed' ) ) : array( 'bad', 'Token ran out' );
+			$note = '<p class="description">' . ( DBD_Instagram::meta_connected() ? '<span class="dbd-dot ok"></span>Connected as ' . $who . '. Good until ' . esc_html( wp_date( 'M j, Y', (int) $it['expires'] ) ) . '; renewed every week.' : '<span class="dbd-dot bad"></span>The token ran out on ' . esc_html( wp_date( 'M j', (int) $it['expires'] ) ) . '. Paste a new one.' )
 				. ( ! empty( $it['err'] ) ? ' <br><span class="dbd-dot warn"></span>The last renewal failed: ' . esc_html( $it['err'] ) : '' ) . '</p>';
 		}
 		$note .= $off( 'dbd_ig_disconnect', 'the token' );
 	} else {
 		$note = '<p class="description">In your Meta app (Instagram, API setup with Unified login), make a configuration with @' . esc_html( DBD_Pack::our_ig() !== '' ? DBD_Pack::our_ig() : 'your account' ) . ', then Generate token and paste it here. It’s checked when you save, and never shown again.</p>';
 	}
-	$ig_f = $acc( 'dbd-pack-ig', DBD_Pack::OPT_IG, DBD_Pack::our_ig(), '@' )
+	/* Buffer (SCOPE §112): the route, the key and the date it runs out */
+	$via = DBD_Instagram::settings()['via']; $bcn = class_exists( 'DBD_Buffer' ) ? DBD_Buffer::conn() : null; $brem = $bcn ? DBD_Buffer::reminder() : ''; $iga = DBD_Pack::our_ig() !== '' ? DBD_Pack::our_ig() : 'your account';
+	if ( $via === 'buffer' ) {
+		$ic = ! DBD_Instagram::buffer() ? array( 'bad', 'Buffer isn’t connected' ) : ( ! empty( $bcn['err'] ) ? array( 'bad', 'Buffer stopped taking the key' ) : ( $brem !== '' ? array( 'warn', 'Buffer key runs out ' . wp_date( 'M j, Y', (int) $bcn['expires'], new DateTimeZone( 'America/New_York' ) ) ) : array( 'ok', 'Posting through Buffer' ) ) );
+		if ( $it ) { $note .= '<p class="description">Not used while Buffer is chosen.</p>'; }
+	}
+	$bnote = $bcn ? '<p class="description"><span class="dbd-dot ' . ( $brem === '' ? 'ok' : ( empty( $bcn['err'] ) ? 'warn' : 'bad' ) ) . '"></span>' . ( $brem !== '' ? esc_html( $brem ) : 'Connected to Buffer: @' . esc_html( ltrim( (string) $bcn['name'], '@' ) ) . ' on Instagram.' ) . '</p>' . $off( 'dbd_buf_disconnect', 'the key' )
+		: '<p class="description">In Buffer: Settings → API → New Key. Connect @' . esc_html( $iga ) . ' in Buffer first, as a Business account. It’s checked when you save, and never shown again.</p>';
+	$rad = function ( $v, $lab ) use ( $via ) { return '<label><input type="radio" name="' . esc_attr( DBD_Instagram::OPT_SET ) . '[via]" value="' . esc_attr( $v ) . '"' . ( $via === $v ? ' checked' : '' ) . '> ' . $lab . '</label>'; };
+	$buf_f = '<span>Send posts through</span><div>' . $rad( 'meta', 'Meta app' ) . '<br>' . $rad( 'buffer', 'Buffer' . ( $bcn ? '' : ' <span class="description">(paste a key below)</span>' ) ) . '<p class="description">The schedule, Auto publish and Try again work the same either way.</p></div>'
+		. $pw( 'dbd-buf-key', 'dbd_buf_key_new', 'Buffer API key', $bcn ? 'Paste a new key to replace it' : 'Paste the key from Buffer', $bnote )
+		. ( $bcn ? '<label for="dbd-buf-exp">Key runs out</label><div><input type="date" id="dbd-buf-exp" name="dbd_buf_expires" value="' . esc_attr( DBD_Buffer::expires_day() ) . '"><p class="description">Buffer shows the date next to the key in Settings → API. From 30 days before, this box, the Overview and the Tuesday email remind you to make a new one.</p></div>' : '' )
+		. '<span>Meta app</span><div class="sp-plain description">The account ID and token below are for posting through our own Meta app.</div>';
+	$ig_f = $acc( 'dbd-pack-ig', DBD_Pack::OPT_IG, DBD_Pack::our_ig(), '@' ) . $buf_f
 		. '<label for="dbd-ig-acc">Instagram account ID</label><div><input type="text" id="dbd-ig-acc" name="' . esc_attr( DBD_Instagram::OPT_SET ) . '[account]" value="' . esc_attr( DBD_Instagram::settings()['account'] ) . '" inputmode="numeric" autocomplete="off"><p class="description">The number under the account in your Meta app. Needed for a token that starts EAA.</p></div>'
 		. $pw( 'dbd-ig-token', 'dbd_ig_token_new', 'Access token', $it ? 'Paste a new token to replace it' : 'Paste the token from your Meta app', $note );
 	if ( $pn && DBD_Instagram::on() && DBD_Instagram::next_key() !== '' ) { $ig_f .= '<span>Post the next one</span><div><button class="button" form="sp-ig-now">Post the next one now</button><p class="description">Posts Instagram’s first post not out yet, right away.</p></div>'; }
